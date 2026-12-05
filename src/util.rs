@@ -1,3 +1,4 @@
+use std::io::Read;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -27,6 +28,21 @@ pub fn publish_durable(tmp: &Path, dest: &Path) -> Result<()> {
 pub fn is_binary(data: &[u8]) -> bool {
     let check_len = data.len().min(BINARY_CHECK_LEN);
     data[..check_len].contains(&0)
+}
+
+/// Apply the same binary check to a file without reading past the prefix.
+pub fn has_binary_prefix(path: &Path) -> bool {
+    if !path.is_file() {
+        return false;
+    }
+    let Ok(file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut prefix = Vec::with_capacity(BINARY_CHECK_LEN);
+    file.take(BINARY_CHECK_LEN as u64)
+        .read_to_end(&mut prefix)
+        .is_ok()
+        && is_binary(&prefix)
 }
 
 /// Files whose presence at the top of a directory marks it as a project root,

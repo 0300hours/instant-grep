@@ -25,7 +25,7 @@ use crate::index::ngram::{self, BigramDfTable, NgramKey, extract_sparse_ngrams_w
 use crate::index::overlay::{self, ChangedFileEntry, OverlayReader};
 use crate::index::spimi;
 use crate::index::vbyte::PostingEntry;
-use crate::util::{ig_dir, is_binary};
+use crate::util::{has_binary_prefix, ig_dir, is_binary};
 use crate::walk::walk_files;
 
 /// Max changed files for overlay path (above this, full rebuild).
@@ -53,28 +53,19 @@ pub fn build_index(
     let result = if let Some(ref meta) = existing_meta
         && meta.version == INDEX_VERSION
     {
-        // Check if existing overlay is too large and needs compaction
-        if let Ok(Some(overlay_reader)) = OverlayReader::open(&ig) {
-            if overlay_reader.needs_compaction(meta.file_count) {
-                eprintln!("Overlay too large, compacting...");
-                overlay::clear_overlay(&ig);
-                full_rebuild(
-                    &root,
-                    use_default_excludes,
-                    max_file_size,
-                    &current_git_commit,
-                )?
-            } else {
-                // Fall through to changed-files check below
-                check_and_rebuild(
-                    &root,
-                    &ig,
-                    use_default_excludes,
-                    max_file_size,
-                    &current_git_commit,
-                    meta,
-                )?
-            }
+        let previous_overlay = OverlayReader::open(&ig).ok().flatten();
+        if previous_overlay
+            .as_ref()
+            .is_some_and(|overlay| overlay.needs_compaction(meta.file_count))
+        {
+            eprintln!("Overlay too large, compacting...");
+            overlay::clear_overlay(&ig);
+            full_rebuild(
+                &root,
+                use_default_excludes,
+                max_file_size,
+                &current_git_commit,
+            )?
         } else {
             check_and_rebuild(
                 &root,
@@ -83,6 +74,7 @@ pub fn build_index(
                 max_file_size,
                 &current_git_commit,
                 meta,
+                previous_overlay.as_ref(),
             )?
         }
     } else {
@@ -138,33 +130,84 @@ fn check_and_rebuild(
     max_file_size: u64,
     current_git_commit: &Option<String>,
     meta: &IndexMetadata,
+    previous_overlay: Option<&OverlayReader>,
 ) -> Result<IndexMetadata> {
+    let base_paths: AHashMap<&str, u32> = meta
+        .files
+        .iter()
+        .enumerate()
+        .map(|(doc_id, file)| (file.path.as_str(), doc_id as u32))
+        .collect();
     let changed = detect_changed_files(
         root,
         meta,
         current_git_commit,
         use_default_excludes,
         max_file_size,
+        &base_paths,
     );
-    if let Some(changed_paths) = changed {
+    if let Some(mut changed_paths) = changed {
+        let overlay_paths: AHashSet<&str> = previous_overlay
+            .into_iter()
+            .flat_map(|overlay| overlay.metadata.added_files.iter())
+            .map(|file| file.path.as_str())
+            .collect();
+        let mut skipped_binaries = AHashSet::new();
+        changed_paths.retain(|path| {
+            // Previously indexed paths still need to reach the overlay writer.
+            if base_paths.contains_key(path.as_str())
+                || overlay_paths.contains(path.as_str())
+                || !has_binary_prefix(&root.join(path))
+            {
+                return true;
+            }
+            skipped_binaries.insert(path.clone());
+            false
+        });
+
         if changed_paths.is_empty() {
-            // Sanity check: verify total file count on disk matches what the index knows.
-            // This catches edge cases where detect_changed_files missed new files (e.g.
-            // git-diff path used but untracked files were added outside git's view).
-            let overlay_file_count = OverlayReader::open(ig)
-                .ok()
-                .flatten()
-                .map(|r| r.metadata.overlay_file_count as usize)
-                .unwrap_or(0);
-            let indexed_count = meta.file_count as usize + overlay_file_count;
+            // The Git diff can miss paths on disk. Compare eligible files
+            // against live index entries, including replacements in the overlay.
+            let mut matched_count = 0;
+            let tombstoned_count =
+                previous_overlay.map_or(0, |overlay| overlay.metadata.tombstone_doc_ids.len());
+            let indexed_count =
+                (meta.file_count as usize).saturating_sub(tombstoned_count) + overlay_paths.len();
 
             let disk_count = walk_files(root, use_default_excludes, max_file_size, None, None)
-                .map(|f| f.len())
+                .map(|files| {
+                    files
+                        .iter()
+                        .filter(|path| {
+                            let Ok(relative) = path.strip_prefix(root) else {
+                                return false;
+                            };
+                            let relative = relative.to_string_lossy();
+                            if skipped_binaries.contains(relative.as_ref()) {
+                                return false;
+                            }
+                            let live_base_entry =
+                                base_paths.get(relative.as_ref()).is_some_and(|&doc_id| {
+                                    previous_overlay
+                                        .is_none_or(|overlay| !overlay.is_tombstoned(doc_id))
+                                });
+                            // Overlay files can have reverted to their base
+                            // contents even when Git reports an empty diff.
+                            let eligible = live_base_entry || !has_binary_prefix(path);
+                            if eligible
+                                && (live_base_entry || overlay_paths.contains(relative.as_ref()))
+                            {
+                                matched_count += 1;
+                            }
+                            eligible
+                        })
+                        .count()
+                })
                 .unwrap_or(0);
 
-            if disk_count != indexed_count {
+            if matched_count != indexed_count || matched_count != disk_count {
                 eprintln!(
-                    "File count mismatch (index: {}, disk: {}), rebuilding...",
+                    "Index and disk files differ ({} indexed, {} eligible), rebuilding...",
                     indexed_count, disk_count
                 );
                 overlay::clear_overlay(ig);
@@ -506,6 +549,7 @@ fn detect_changed_files(
     current_commit: &Option<String>,
     use_default_excludes: bool,
     max_file_size: u64,
+    base_paths: &AHashMap<&str, u32>,
 ) -> Option<Vec<String>> {
     let mut changed = Vec::new();
 
@@ -514,10 +558,6 @@ fn detect_changed_files(
     {
         return detect_git_diff_files(root, old_commit, new_commit);
     }
-
-    // Build a set of indexed paths for O(1) lookup when scanning for new files
-    let indexed_paths: std::collections::HashSet<&str> =
-        meta.files.iter().map(|f| f.path.as_str()).collect();
 
     for file in &meta.files {
         let full_path = root.join(&file.path);
@@ -539,7 +579,7 @@ fn detect_changed_files(
         for path in disk_files {
             if let Ok(rel) = path.strip_prefix(root) {
                 let rel_str = rel.to_string_lossy();
-                if !indexed_paths.contains(rel_str.as_ref()) {
+                if !base_paths.contains_key(rel_str.as_ref()) {
                     changed.push(rel_str.into_owned());
                 }
             }
@@ -610,7 +650,11 @@ fn incremental_overlay(
         if full_path.exists() {
             match fs::read(&full_path) {
                 Ok(bytes) => {
-                    if bytes.len() as u64 > max_file_size || is_binary(&bytes) {
+                    if is_binary(&bytes) {
+                        deleted_paths.push(rel_path.clone());
+                        continue;
+                    }
+                    if max_file_size > 0 && bytes.len() as u64 > max_file_size {
                         continue;
                     }
                     let mut ngrams = extract_sparse_ngrams_with_masks(&bytes, df_table.as_ref());
