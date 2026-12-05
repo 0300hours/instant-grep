@@ -146,10 +146,8 @@ pub fn intersect_two_iters(a: &mut PostingIterator, b: &mut PostingIterator) -> 
             if a.advance_to(vb).is_none() {
                 break;
             }
-        } else {
-            if b.advance_to(va).is_none() {
-                break;
-            }
+        } else if b.advance_to(va).is_none() {
+            break;
         }
     }
 
