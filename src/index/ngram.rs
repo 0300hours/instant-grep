@@ -2,6 +2,8 @@ use std::collections::VecDeque;
 use std::path::Path;
 
 use ahash::AHashMap;
+use anyhow::{Context, Result};
+use serde::{Deserialize, Serialize};
 
 use crate::index::metadata::IndexMetadata;
 
@@ -143,6 +145,7 @@ pub fn hash_ngram(bytes: &[u8]) -> NgramKey {
 
 /// Corpus-tuned bigram document frequency table.
 /// Loaded from `.ig/bigram_df.bin`. Enables IDF-weighted ngram boundary selection.
+#[derive(Deserialize, Serialize)]
 pub struct BigramDfTable {
     entries: Vec<(u32, u32)>, // sorted by hash
     total_docs: u32,
@@ -167,6 +170,23 @@ impl BigramDfTable {
             entries,
             total_docs: meta.file_count,
         })
+    }
+
+    /// Corpus statistics can change on rebuild. Keep the exact statistics used
+    /// to choose the base's n-grams for subsequent queries and overlay writes.
+    pub(super) fn save_index_weights(&self, ig_dir: &Path) -> Result<()> {
+        let tmp = ig_dir.join("bigram_weights.bin.tmp");
+        std::fs::write(&tmp, bincode::serialize(self)?).context("write index weights")?;
+        crate::util::publish_durable(&tmp, &ig_dir.join("bigram_weights.bin"))
+    }
+
+    pub(super) fn load_index_weights(ig_dir: &Path, has_state: bool) -> Result<Self> {
+        if !has_state {
+            return Self::load(ig_dir).context("load legacy index weights");
+        }
+        let bytes =
+            std::fs::read(ig_dir.join("bigram_weights.bin")).context("read index weights")?;
+        bincode::deserialize(&bytes).context("decode index weights")
     }
 
     /// Look up document frequency for a bigram hash. Returns 0 if not found.

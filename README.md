@@ -28,7 +28,7 @@ Drop-in replacement for `grep`, `cat`, `ls`, `find`, `git status/log/diff` — b
 
 - **Trigram-indexed regex** that beats `ripgrep` 2–8× on warm caches with byte-identical match parity.
 - **Token-compressed CLI** (`ig git status/log/diff`, `ig read -s`, `ig ls`, …) shipped as drop-ins for AI agents.
-- **Process-per-invocation** (v2.0.0+) — no daemon, no socket, no background watcher. The on-disk index is mmap'd on every search and auto-rebuilt if stale.
+- **One-shot search** — each query opens the on-disk index. Use `ig index --changed` after edits or run `ig watch` to refresh it in the background.
 - **One-line install**: `curl … install.sh | bash`. Indexes live in `~/.cache/ig/` (XDG-compliant, no `.ig/` folder to gitignore).
 
 ## Why instant-grep?
@@ -429,16 +429,14 @@ ig git branch -a                  # passthrough (already compact)
 
 ### Process-per-invocation (v2.0.0+)
 
-Every `ig` command is a one-shot Rust process. There is no global daemon, no
-Unix socket, and no background filesystem watcher. On each query the binary:
+Each search is a one-shot Rust process that opens the index on disk. On each
+query the binary:
 
 1. Resolves the project root (`find_root`) and the corresponding cache dir
    under `~/.cache/ig/projects/<hash>/`.
 2. mmap's `metadata.bin`, `lexicon.bin`, `postings.bin`.
-3. Walks the source tree (gitignore-aware) to detect mtime drift; if the
-   index is older than any source file or `INDEX_VERSION` was bumped, an
-   inline rebuild runs before the search.
-4. Serves the search and exits.
+3. Verifies candidate matches against the working tree. If the index is missing
+   or unreadable, it searches live files and schedules a build.
 
 There is no "warm" step, no "hold/begin/end" lock, no `ig daemon status` and
 no `ig query` subcommand. If you upgraded from v1.x, run `ig update` once and
@@ -504,12 +502,22 @@ index, no duplicates.
 ### Index management
 
 ```bash
-ig index .                        # build or rebuild
-ig status .                       # show stats
+ig index .                                      # reconcile the project
+ig index --changed src/lib.rs --changed src/io.rs # wait for these edits to be indexed
+ig watch ./src                                  # refresh after saves under src/
+ig status .                                     # show stats
 ```
 
-Stale indexes are also auto-rebuilt inline on the next `ig search` (mtime
-drift or `INDEX_VERSION` bump), so most users never call these directly.
+Pass `--changed` once per saved path, relative to the project root or absolute
+within it. Pass both paths for a rename. A successful refresh publishes the
+updates before the next search. Add `--json` for the refresh mode and the number
+of paths updated or removed. Initial builds, index recovery, and compaction can
+scan the entire project.
+
+`ig watch` runs in the foreground until stopped. It monitors the given directory
+recursively and updates the shared project index. It also scans that directory
+periodically to recover missed events. For an agent that will search immediately
+after saving, run `ig index --changed` and wait for it to finish.
 
 ### Update management
 
@@ -960,7 +968,9 @@ For search, yes. Regex syntax is 100 % `regex-syntax` (same crate `ripgrep` uses
 
 ### Does `ig` work without an index?
 
-Yes. The first search on a new project builds the index inline before returning results. Subsequent queries mmap the existing index. If the index is older than any source file (or `INDEX_VERSION` was bumped), the next `ig search` rebuilds it transparently — you rarely need to call `ig index` manually.
+Yes. A search with a missing or incompatible index reads the live files and
+starts an index build. To pick up edits when a usable index already exists, run
+`ig index`, pass the changed paths to `ig index --changed`, or run `ig watch`.
 
 ### How big is the index?
 

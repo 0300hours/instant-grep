@@ -10,7 +10,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 /// survives APFS sub-second mtimes: two saves within the same wall-clock
 /// second now produce distinct values, and a stale index is detected.
 /// `as_nanos()` is u128; nanoseconds since 1970 fit in u64 until year 2554.
-fn mtime_nanos(modified: SystemTime) -> Option<u64> {
+pub(super) fn mtime_nanos(modified: SystemTime) -> Option<u64> {
     Some(modified.duration_since(UNIX_EPOCH).ok()?.as_nanos() as u64)
 }
 
@@ -19,17 +19,18 @@ use anyhow::{Context, Result};
 use rayon::prelude::*;
 
 use crate::index::filedata::{self, FileData, FileDataIndex};
+use crate::index::lock::IndexLock;
 use crate::index::merge;
 use crate::index::metadata::{INDEX_VERSION, IndexMetadata, IndexedFile};
-use crate::index::ngram::{self, BigramDfTable, NgramKey, extract_sparse_ngrams_with_masks};
-use crate::index::overlay::{self, ChangedFileEntry, OverlayReader};
+use crate::index::ngram::{
+    self, BigramDfTable, NgramKey, NgramMaskEntry, extract_sparse_ngrams_with_masks,
+};
+use crate::index::publication::IndexOptions;
+use crate::index::refresh::{self, Selection};
 use crate::index::spimi;
 use crate::index::vbyte::PostingEntry;
-use crate::util::{has_binary_prefix, ig_dir, is_binary};
-use crate::walk::walk_files;
-
-/// Max changed files for overlay path (above this, full rebuild).
-const OVERLAY_THRESHOLD: usize = 100;
+use crate::util::{ig_dir, is_binary, publish_durable};
+use crate::walk::{IndexWalk, walk_files, walk_index_files};
 
 /// Build or incrementally update the index.
 pub fn build_index(
@@ -39,73 +40,38 @@ pub fn build_index(
 ) -> Result<IndexMetadata> {
     let root = root.canonicalize().context("canonicalize root")?;
     let ig = ig_dir(&root);
-
-    // Serialize concurrent builders (two `ig index`, or a search-triggered
-    // rebuild racing an explicit one). Held for the whole build — including
-    // overlay/compaction — and released on drop, error paths included. A
-    // waiter that acquires after the winner finds a fresh index and returns
-    // through the up-to-date path.
-    let _build_lock = crate::index::lock::IndexLock::acquire(&ig)?;
-
-    let existing_meta = load_existing_metadata(&ig);
-    let current_git_commit = get_git_head(&root);
-
-    let result = if let Some(ref meta) = existing_meta
-        && meta.version == INDEX_VERSION
-    {
-        let previous_overlay = OverlayReader::open(&ig).ok().flatten();
-        if previous_overlay
-            .as_ref()
-            .is_some_and(|overlay| overlay.needs_compaction(meta.file_count))
-        {
-            eprintln!("Overlay too large, compacting...");
-            overlay::clear_overlay(&ig);
-            full_rebuild(
-                &root,
-                use_default_excludes,
-                max_file_size,
-                &current_git_commit,
-            )?
-        } else {
-            check_and_rebuild(
-                &root,
-                &ig,
-                use_default_excludes,
-                max_file_size,
-                &current_git_commit,
-                meta,
-                previous_overlay.as_ref(),
-            )?
-        }
-    } else {
-        // Clear any existing overlay before full rebuild
-        overlay::clear_overlay(&ig);
-        full_rebuild(
-            &root,
-            use_default_excludes,
-            max_file_size,
-            &current_git_commit,
-        )?
+    let options = IndexOptions {
+        use_default_excludes,
+        max_file_size,
     };
+    let _build_lock = IndexLock::acquire(&ig)?;
+    let (metadata, _) = refresh::under_lock(
+        &root,
+        &ig,
+        options,
+        Selection::Directory(&root, &AHashSet::new()),
+        true,
+    )?;
 
-    // Generate tree.txt and context.md alongside index artifacts
     generate_tree(&root, &ig);
     crate::pack::generate_context_quiet(&root, &ig);
-
-    // Build the PMI co-occurrence table for semantic expansion when enabled.
-    // The daemon disables this by default to keep its background RSS bounded;
-    // explicit CLI indexing keeps the historical default unless configured.
     if crate::config::semantic_index_enabled() {
         let _ =
             crate::semantic::cooccur::build_for_root(&root, use_default_excludes, max_file_size);
     }
-
-    // Record provenance in the cache entry (no-op if `ig` is a local .ig/).
     let _ = crate::cache::write_meta(&ig, &root);
-
-    Ok(result)
+    Ok(metadata)
 }
 
+pub(super) fn index_ngrams(bytes: &[u8], df_table: Option<&BigramDfTable>) -> Vec<NgramMaskEntry> {
+    let mut ngrams = extract_sparse_ngrams_with_masks(bytes, df_table);
+    let folded_bytes: Vec<u8> = bytes.iter().map(|byte| byte.to_ascii_lowercase()).collect();
+    if folded_bytes != bytes {
+        ngrams.extend(extract_sparse_ngrams_with_masks(&folded_bytes, df_table));
+        merge_ngram_masks(&mut ngrams);
+    }
+    ngrams
+}
 fn merge_ngram_masks(ngrams: &mut Vec<(NgramKey, u8, u8, u32)>) {
     ngrams.sort_unstable_by_key(|(key, _, _, _)| *key);
     let mut merged: Vec<(NgramKey, u8, u8, u32)> = Vec::with_capacity(ngrams.len());
@@ -123,140 +89,9 @@ fn merge_ngram_masks(ngrams: &mut Vec<(NgramKey, u8, u8, u32)>) {
     *ngrams = merged;
 }
 
-fn check_and_rebuild(
-    root: &Path,
-    ig: &Path,
-    use_default_excludes: bool,
-    max_file_size: u64,
-    current_git_commit: &Option<String>,
-    meta: &IndexMetadata,
-    previous_overlay: Option<&OverlayReader>,
-) -> Result<IndexMetadata> {
-    let base_paths: AHashMap<&str, u32> = meta
-        .files
-        .iter()
-        .enumerate()
-        .map(|(doc_id, file)| (file.path.as_str(), doc_id as u32))
-        .collect();
-    let changed = detect_changed_files(
-        root,
-        meta,
-        current_git_commit,
-        use_default_excludes,
-        max_file_size,
-        &base_paths,
-    );
-    if let Some(mut changed_paths) = changed {
-        let overlay_paths: AHashSet<&str> = previous_overlay
-            .into_iter()
-            .flat_map(|overlay| overlay.metadata.added_files.iter())
-            .map(|file| file.path.as_str())
-            .collect();
-        let mut skipped_binaries = AHashSet::new();
-        changed_paths.retain(|path| {
-            // Previously indexed paths still need to reach the overlay writer.
-            if base_paths.contains_key(path.as_str())
-                || overlay_paths.contains(path.as_str())
-                || !has_binary_prefix(&root.join(path))
-            {
-                return true;
-            }
-            skipped_binaries.insert(path.clone());
-            false
-        });
-
-        if changed_paths.is_empty() {
-            // The Git diff can miss paths on disk. Compare eligible files
-            // against live index entries, including replacements in the overlay.
-            let mut matched_count = 0;
-            let tombstoned_count =
-                previous_overlay.map_or(0, |overlay| overlay.metadata.tombstone_doc_ids.len());
-            let indexed_count =
-                (meta.file_count as usize).saturating_sub(tombstoned_count) + overlay_paths.len();
-
-            let disk_count = walk_files(root, use_default_excludes, max_file_size, None, None)
-                .map(|files| {
-                    files
-                        .iter()
-                        .filter(|path| {
-                            let Ok(relative) = path.strip_prefix(root) else {
-                                return false;
-                            };
-                            let relative = relative.to_string_lossy();
-                            if skipped_binaries.contains(relative.as_ref()) {
-                                return false;
-                            }
-                            let live_base_entry =
-                                base_paths.get(relative.as_ref()).is_some_and(|&doc_id| {
-                                    previous_overlay
-                                        .is_none_or(|overlay| !overlay.is_tombstoned(doc_id))
-                                });
-                            // Overlay files can have reverted to their base
-                            // contents even when Git reports an empty diff.
-                            let eligible = live_base_entry || !has_binary_prefix(path);
-                            if eligible
-                                && (live_base_entry || overlay_paths.contains(relative.as_ref()))
-                            {
-                                matched_count += 1;
-                            }
-                            eligible
-                        })
-                        .count()
-                })
-                .unwrap_or(0);
-
-            if matched_count != indexed_count || matched_count != disk_count {
-                eprintln!(
-                    "Index and disk files differ ({} indexed, {} eligible), rebuilding...",
-                    indexed_count, disk_count
-                );
-                overlay::clear_overlay(ig);
-                return full_rebuild(
-                    root,
-                    use_default_excludes,
-                    max_file_size,
-                    current_git_commit,
-                );
-            }
-
-            eprintln!("Index is up to date");
-            return Ok(meta.clone());
-        }
-
-        if changed_paths.len() <= OVERLAY_THRESHOLD {
-            eprintln!(
-                "Detected {} changed files, building overlay...",
-                changed_paths.len()
-            );
-            return incremental_overlay(
-                root,
-                use_default_excludes,
-                max_file_size,
-                current_git_commit,
-                meta,
-                &changed_paths,
-            );
-        } else {
-            eprintln!(
-                "Detected {} changed files (>{} threshold), full rebuild...",
-                changed_paths.len(),
-                OVERLAY_THRESHOLD
-            );
-        }
-    }
-
-    overlay::clear_overlay(ig);
-    full_rebuild(
-        root,
-        use_default_excludes,
-        max_file_size,
-        current_git_commit,
-    )
-}
-
 /// Generate `.ig/tree.txt` — a depth-3 directory tree for AI agent onboarding.
 /// Uses the same exclude list as the index walker. Runs in <1ms on typical projects.
-fn generate_tree(root: &Path, ig: &Path) {
+pub(crate) fn generate_tree(root: &Path, ig: &Path) {
     use std::collections::BTreeSet;
 
     let tree_path = ig.join("tree.txt");
@@ -301,23 +136,26 @@ fn generate_tree(root: &Path, ig: &Path) {
 
 /// Streaming full rebuild: processes files in bounded batches.
 /// Only one batch of ngrams is in memory at a time.
-fn full_rebuild(
+pub(super) fn full_rebuild(
     root: &Path,
-    use_default_excludes: bool,
-    max_file_size: u64,
-    git_commit: &Option<String>,
+    ig: &Path,
+    options: IndexOptions,
+    manual: bool,
 ) -> Result<IndexMetadata> {
-    let ig = ig_dir(root);
-    fs::create_dir_all(&ig).context("create .ig directory")?;
-
+    let git_commit = get_git_head(root);
     // Best-effort cleanup of `.ig-entries-*.tmp` orphans left by killed runs
     // (SIGKILL, OOM, panic). The merge step does its own sweep too — this is
     // the earliest opportunity, before the index dir grows large.
-    merge::sweep_orphan_entries(&ig);
+    merge::sweep_orphan_entries(ig);
 
-    let paths = walk_files(root, use_default_excludes, max_file_size, None, None)
-        .context("walking files")?;
-
+    let paths = walk_index_files(
+        root,
+        ig,
+        options.use_default_excludes,
+        options.max_file_size,
+        IndexWalk::Directory(root.to_path_buf()),
+    )
+    .context("walking files")?;
     let segment_dir = ig.join("segments");
     fs::create_dir_all(&segment_dir).context("create segment directory")?;
 
@@ -331,7 +169,7 @@ fn full_rebuild(
     let mut filedata_entries: Vec<(String, FileData)> = Vec::with_capacity(paths.len());
 
     // Load previous DF table if available (bootstraps IDF weighting on rebuild)
-    let prev_df_table = BigramDfTable::load(&ig);
+    let prev_df_table = BigramDfTable::load(ig);
 
     // Process files in batches — only one batch's ngrams are in memory at once.
     let batch_size = crate::config::index_batch_size();
@@ -343,16 +181,7 @@ fn full_rebuild(
                 if is_binary(&bytes) {
                     return None;
                 }
-                let mut ngrams_with_masks =
-                    extract_sparse_ngrams_with_masks(&bytes, prev_df_table.as_ref());
-                let folded_bytes: Vec<u8> = bytes.iter().map(|b| b.to_ascii_lowercase()).collect();
-                if folded_bytes != bytes {
-                    ngrams_with_masks.extend(extract_sparse_ngrams_with_masks(
-                        &folded_bytes,
-                        prev_df_table.as_ref(),
-                    ));
-                    merge_ngram_masks(&mut ngrams_with_masks);
-                }
+                let ngrams_with_masks = index_ngrams(&bytes, prev_df_table.as_ref());
                 // Collect unique bigram hashes for this file (DF collection).
                 // Cap initial capacity at 8192: even very large source files
                 // exhaust the bigram space well before saturating; using
@@ -473,8 +302,12 @@ fn full_rebuild(
         let mut df_pairs: Vec<(u32, u32)> = bigram_df.into_iter().collect();
         df_pairs.sort_unstable_by_key(|&(h, _)| h);
         let df_bytes = bincode::serialize(&df_pairs).context("serialize bigram_df")?;
-        let df_path = ig.join("bigram_df.bin");
-        fs::write(&df_path, &df_bytes).context("write bigram_df.bin")?;
+        let tmp = ig.join("bigram_df.bin.tmp");
+        fs::write(&tmp, &df_bytes).context("write bigram_df.bin")?;
+        publish_durable(&tmp, &ig.join("bigram_df.bin"))?;
+        if let Some(weights) = prev_df_table.as_ref() {
+            weights.save_index_weights(ig)?;
+        }
         eprintln!(
             "Wrote bigram_df.bin ({} entries, {} bytes)",
             df_pairs.len(),
@@ -490,7 +323,7 @@ fn full_rebuild(
         entries: filedata_entries,
     };
     let fd_count = filedata_index.entries.len();
-    filedata_index.save(&ig).context("write filedata.bin")?;
+    filedata_index.save(ig).context("write filedata.bin")?;
     eprintln!("Wrote filedata.bin ({} files)", fd_count);
 
     // Write metadata
@@ -504,16 +337,17 @@ fn full_rebuild(
         file_count,
         ngram_count,
         files,
-        git_commit: git_commit.clone(),
+        git_commit,
         bigram_df_path: bigram_df_path_rel,
         built_with_idf: prev_df_table.is_some(),
     };
 
-    metadata.write_to(&ig).context("write metadata")?;
+    metadata.write_to(ig).context("write metadata")?;
 
     // Auto-add .ig/ to .gitignore
     let gitignore = root.join(".gitignore");
-    if gitignore.exists()
+    if manual
+        && gitignore.exists()
         && let Ok(content) = fs::read_to_string(&gitignore)
         && !content
             .lines()
@@ -524,10 +358,6 @@ fn full_rebuild(
     }
 
     Ok(metadata)
-}
-
-fn load_existing_metadata(ig: &Path) -> Option<IndexMetadata> {
-    IndexMetadata::load_from(ig).ok()
 }
 
 fn get_git_head(root: &Path) -> Option<String> {
@@ -541,166 +371,6 @@ fn get_git_head(root: &Path) -> Option<String> {
     } else {
         None
     }
-}
-
-fn detect_changed_files(
-    root: &Path,
-    meta: &IndexMetadata,
-    current_commit: &Option<String>,
-    use_default_excludes: bool,
-    max_file_size: u64,
-    base_paths: &AHashMap<&str, u32>,
-) -> Option<Vec<String>> {
-    let mut changed = Vec::new();
-
-    if let (Some(old_commit), Some(new_commit)) = (&meta.git_commit, current_commit)
-        && old_commit != new_commit
-    {
-        return detect_git_diff_files(root, old_commit, new_commit);
-    }
-
-    for file in &meta.files {
-        let full_path = root.join(&file.path);
-        match fs::metadata(&full_path) {
-            Ok(m) => {
-                let current_mtime = mtime_nanos(m.modified().ok()?)?;
-                if current_mtime != file.mtime || m.len() != file.size {
-                    changed.push(file.path.clone());
-                }
-            }
-            Err(_) => {
-                changed.push(file.path.clone());
-            }
-        }
-    }
-
-    // Discover new files on disk that are not yet in the index
-    if let Ok(disk_files) = walk_files(root, use_default_excludes, max_file_size, None, None) {
-        for path in disk_files {
-            if let Ok(rel) = path.strip_prefix(root) {
-                let rel_str = rel.to_string_lossy();
-                if !base_paths.contains_key(rel_str.as_ref()) {
-                    changed.push(rel_str.into_owned());
-                }
-            }
-        }
-    }
-
-    Some(changed)
-}
-
-fn detect_git_diff_files(root: &Path, old: &str, new: &str) -> Option<Vec<String>> {
-    let output = Command::new("git")
-        .args(["diff", "--name-only", &format!("{}..{}", old, new)])
-        .current_dir(root)
-        .output()
-        .ok()?;
-
-    if !output.status.success() {
-        return None;
-    }
-
-    let files: Vec<String> = String::from_utf8_lossy(&output.stdout)
-        .lines()
-        .map(|l| l.to_string())
-        .collect();
-
-    let status_output = Command::new("git")
-        .args(["status", "--porcelain", "--no-renames"])
-        .current_dir(root)
-        .output()
-        .ok()?;
-
-    if status_output.status.success() {
-        let mut all_files: std::collections::HashSet<String> = files.into_iter().collect();
-        for line in String::from_utf8_lossy(&status_output.stdout).lines() {
-            if line.len() > 3 {
-                all_files.insert(line[3..].to_string());
-            }
-        }
-        Some(all_files.into_iter().collect())
-    } else {
-        Some(files)
-    }
-}
-
-/// Build an overlay index for a small number of changed files.
-fn incremental_overlay(
-    root: &Path,
-    _use_default_excludes: bool,
-    max_file_size: u64,
-    git_commit: &Option<String>,
-    base_meta: &IndexMetadata,
-    changed_paths: &[String],
-) -> Result<IndexMetadata> {
-    let ig = ig_dir(root);
-
-    // Separate changed files into modified/new vs deleted
-    let mut changed_file_data: Vec<ChangedFileEntry> = Vec::new();
-    let mut deleted_paths: Vec<String> = Vec::new();
-
-    let df_table = if base_meta.built_with_idf {
-        BigramDfTable::load(&ig)
-    } else {
-        None
-    };
-
-    for rel_path in changed_paths {
-        let full_path = root.join(rel_path);
-        if full_path.exists() {
-            match fs::read(&full_path) {
-                Ok(bytes) => {
-                    if is_binary(&bytes) {
-                        deleted_paths.push(rel_path.clone());
-                        continue;
-                    }
-                    if max_file_size > 0 && bytes.len() as u64 > max_file_size {
-                        continue;
-                    }
-                    let mut ngrams = extract_sparse_ngrams_with_masks(&bytes, df_table.as_ref());
-                    let folded_bytes: Vec<u8> =
-                        bytes.iter().map(|b| b.to_ascii_lowercase()).collect();
-                    if folded_bytes != bytes {
-                        ngrams.extend(extract_sparse_ngrams_with_masks(
-                            &folded_bytes,
-                            df_table.as_ref(),
-                        ));
-                        merge_ngram_masks(&mut ngrams);
-                    }
-                    let mtime = fs::metadata(&full_path)
-                        .and_then(|m| m.modified())
-                        .ok()
-                        .and_then(mtime_nanos)
-                        .unwrap_or(0);
-                    changed_file_data.push((rel_path.clone(), bytes.len() as u64, mtime, ngrams));
-                }
-                Err(_) => {
-                    deleted_paths.push(rel_path.clone());
-                }
-            }
-        } else {
-            deleted_paths.push(rel_path.clone());
-        }
-    }
-
-    overlay::build_overlay(
-        &ig,
-        base_meta.file_count,
-        &base_meta.files,
-        &changed_file_data,
-        &deleted_paths,
-        &base_meta.git_commit,
-        git_commit,
-    )?;
-
-    eprintln!(
-        "Overlay: {} modified/new, {} deleted",
-        changed_file_data.len(),
-        deleted_paths.len()
-    );
-
-    // Return base metadata (overlay is transparent at query time)
-    Ok(base_meta.clone())
 }
 
 #[cfg(test)]

@@ -128,6 +128,17 @@ pub enum Commands {
     Index {
         /// Directory to index (default: current dir)
         path: Option<String>,
+
+        /// Refresh a changed file, relative to the project root. Repeat for additional files.
+        #[arg(long, value_name = "PATH")]
+        changed: Vec<std::path::PathBuf>,
+    },
+
+    /// Watch a directory and refresh the project index after changes
+    Watch {
+        /// Directory to watch recursively
+        #[arg(default_value = ".")]
+        directory: std::path::PathBuf,
     },
 
     /// Show index statistics

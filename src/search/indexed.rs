@@ -5,12 +5,10 @@ use anyhow::{Context, Result};
 use rayon::prelude::*;
 use regex::bytes::RegexBuilder;
 
-use crate::index::ngram::BigramDfTable;
 use crate::index::reader::{IndexReader, ResolveStats};
 use crate::query::extract::regex_to_query_costed;
 use crate::search::fallback;
 use crate::search::matcher::{self, FileMatches, SearchConfig};
-use crate::util::ig_dir;
 
 pub struct SearchStats {
     pub total_files: usize,
@@ -25,6 +23,7 @@ pub struct SearchStats {
 #[allow(clippy::too_many_arguments)]
 pub fn search_indexed(
     root: &Path,
+    reader: &IndexReader,
     pattern: &str,
     case_insensitive: bool,
     config: &SearchConfig,
@@ -32,22 +31,18 @@ pub fn search_indexed(
     glob_filter: Option<&str>,
     path_filters: &[String],
     max_file_size: u64,
+    use_default_excludes: bool,
 ) -> Result<(Vec<FileMatches>, SearchStats)> {
-    let ig = ig_dir(root);
     let start = Instant::now();
 
-    let reader = IndexReader::open(&ig).context("open index")?;
     let total_files = reader.total_file_count() as usize;
 
-    // Only use IDF weights if the index was built with them (avoids ngram mismatch)
-    let df_table = if reader.metadata.built_with_idf {
-        BigramDfTable::load(&ig)
-    } else {
-        None
-    };
-    let query = regex_to_query_costed(pattern, case_insensitive, df_table.as_ref(), |query| {
-        reader.estimate_query_cost(query)
-    })?;
+    let query = regex_to_query_costed(
+        pattern,
+        case_insensitive,
+        reader.df_table.as_ref(),
+        |query| reader.estimate_query_cost(query),
+    )?;
 
     if query.is_all() {
         let results = fallback::search_brute_force(
@@ -59,6 +54,7 @@ pub fn search_indexed(
             glob_filter,
             path_filters,
             max_file_size,
+            use_default_excludes,
         )?;
         let stats = SearchStats {
             total_files,
@@ -86,6 +82,7 @@ pub fn search_indexed(
             glob_filter,
             path_filters,
             max_file_size,
+            use_default_excludes,
         )?;
         let stats = SearchStats {
             total_files,
