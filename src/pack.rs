@@ -77,6 +77,9 @@ pub fn generate_context(
 ) -> Result<String> {
     let ig = ig_dir(root);
     fs::create_dir_all(&ig)?;
+    if !ig.join("tree.txt").exists() {
+        crate::index::writer::generate_tree(root, &ig);
+    }
 
     let output = build_context_string(&ig, root, use_default_excludes, max_file_size)?;
 

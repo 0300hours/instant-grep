@@ -38,6 +38,7 @@ mod update;
 mod util;
 mod verify;
 mod walk;
+mod watch;
 
 use std::path::{Path, PathBuf};
 use std::time::Instant;
@@ -79,6 +80,8 @@ impl RunOptions {
 }
 use index::metadata::{INDEX_VERSION, IndexMetadata};
 use index::overlay::OverlayReader;
+use index::publication::IndexOptions;
+use index::reader::IndexReader;
 use index::writer;
 use output::printer::Printer;
 use search::indexed;
@@ -191,10 +194,28 @@ fn main() -> Result<()> {
             }));
         }
 
-        Some(Commands::Index { path }) => {
+        Some(Commands::Index { path, changed }) => {
             let root = resolve_root(path.as_deref());
             let max_size = max_file_size.unwrap_or(DEFAULT_MAX_FILE_SIZE);
             let use_excludes = !no_default_excludes;
+            if !changed.is_empty() {
+                guard_suspicious_root(&root)?;
+                let options = IndexOptions {
+                    use_default_excludes: use_excludes,
+                    max_file_size: max_size,
+                };
+                let report = index::refresh::refresh_paths(&root, options, &changed)
+                    .context("refreshing changed paths")?;
+                if json {
+                    println!("{}", serde_json::to_string(&report)?);
+                } else {
+                    eprintln!(
+                        "Refreshed index ({} updated, {} removed)",
+                        report.updated, report.removed
+                    );
+                }
+                return Ok(());
+            }
             let start = Instant::now();
             let meta =
                 writer::build_index(&root, use_excludes, max_size).context("building index")?;
@@ -211,6 +232,16 @@ fn main() -> Result<()> {
             if let Some(ref commit) = meta.git_commit {
                 eprintln!("Git commit: {}", &commit[..7.min(commit.len())]);
             }
+        }
+
+        Some(Commands::Watch { directory }) => {
+            watch::run(
+                &directory,
+                IndexOptions {
+                    use_default_excludes: !no_default_excludes,
+                    max_file_size: max_file_size.unwrap_or(DEFAULT_MAX_FILE_SIZE),
+                },
+            )?;
         }
 
         Some(Commands::Status { path }) => {
@@ -238,7 +269,7 @@ fn main() -> Result<()> {
 
             // Account for overlay files (added/modified since last full rebuild)
             let total_file_count = if let Ok(Some(overlay)) = OverlayReader::open(&ig) {
-                meta.file_count + overlay.metadata.overlay_file_count
+                overlay.total_file_count()
             } else {
                 meta.file_count
             };
@@ -329,18 +360,8 @@ fn main() -> Result<()> {
             let block = {
                 let root =
                     find_root(&std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
-                let ig = ig_dir(&root);
-                let fdi = index::filedata::FileDataIndex::load(&ig);
-                let rel = path.canonicalize().ok().and_then(|abs| {
-                    abs.strip_prefix(root.canonicalize().unwrap_or(root.clone()))
-                        .ok()
-                        .map(|r| r.to_string_lossy().to_string())
-                });
-                if let Some(ref fdi) = fdi
-                    && let Some(ref rel) = rel
-                    && let Some(fd) = fdi.get(rel)
-                {
-                    context::extract_block_cached(path, line, fd)?
+                if let Some((_, fd)) = index::filedata::FileDataIndex::load_for_file(&root, path) {
+                    context::extract_block_cached(path, line, &fd)?
                 } else {
                     context::extract_block(path, line)?
                 }
@@ -412,18 +433,10 @@ fn main() -> Result<()> {
                 let mut result = if level == read::FilterLevel::Signatures {
                     let root =
                         find_root(&std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
-                    let ig = ig_dir(&root);
-                    let fdi = index::filedata::FileDataIndex::load(&ig);
-                    let rel = path.canonicalize().ok().and_then(|abs| {
-                        abs.strip_prefix(root.canonicalize().unwrap_or(root.clone()))
-                            .ok()
-                            .map(|r| r.to_string_lossy().to_string())
-                    });
-                    if let Some(ref fdi) = fdi
-                        && let Some(ref rel) = rel
-                        && let Some(fd) = fdi.get(rel)
+                    if let Some((_, fd)) =
+                        index::filedata::FileDataIndex::load_for_file(&root, path)
                     {
-                        read::read_signatures_cached(path, fd)?
+                        read::read_signatures_cached(path, &fd)?
                     } else {
                         read::read_file_filtered(path, level)?
                     }
@@ -470,24 +483,14 @@ fn main() -> Result<()> {
             let use_color = util::use_color(json);
             let mut printer = Printer::new(use_color, json);
 
-            // Load filedata cache
-            let ig = ig_dir(&root);
-            let fdi = index::filedata::FileDataIndex::load(&ig);
-
             if let Some(p) = base_path
                 && p.is_file()
             {
                 // Single file -- try cached first
-                let rel = p.canonicalize().ok().and_then(|abs| {
-                    abs.strip_prefix(root.canonicalize().unwrap_or(root.clone()))
-                        .ok()
-                        .map(|r| r.to_string_lossy().to_string())
-                });
-                let s = if let Some(ref fdi) = fdi
-                    && let Some(ref rel) = rel
-                    && let Some(fd) = fdi.get(rel)
+                let s = if let Some((rel, fd)) =
+                    index::filedata::FileDataIndex::load_for_file(&root, p)
                 {
-                    smart::smart_summary_cached(rel, fd)
+                    smart::smart_summary_cached(&rel, &fd)
                 } else {
                     smart::smart_summarize_file(p, &root)?
                 };
@@ -1296,7 +1299,8 @@ fn do_search(opts: &SearchOpts) -> Result<bool> {
     // (would brute-force-walk Docker volumes, mail spools, /System/Library, …
     // and either choke on permission-denied or pointlessly scan tens of GB).
     let ig = ig_dir(&root);
-    if !IndexMetadata::exists(&ig) {
+    let index_exists = IndexMetadata::exists(&ig);
+    if !index_exists {
         guard_suspicious_root(&root)?;
     }
 
@@ -1361,6 +1365,7 @@ fn do_search(opts: &SearchOpts) -> Result<bool> {
             opts.glob,
             &path_filters,
             max_size,
+            use_excludes,
         )?;
         if let Some(n) = opts.top {
             search::rank::rank_top(&mut results, &root, n);
@@ -1380,71 +1385,59 @@ fn do_search(opts: &SearchOpts) -> Result<bool> {
         return Ok(!results.is_empty());
     }
 
-    let index_exists = IndexMetadata::exists(&ig);
-    let index_ready = index_exists
-        && IndexMetadata::load_from(&ig)
-            .map(|m| m.version == INDEX_VERSION && index_artifacts_look_ready(&ig, &m))
-            .unwrap_or(false);
-
-    if !index_ready {
-        let mut results = search::fallback::search_brute_force(
-            &root,
-            pattern,
-            opts.ignore_case,
-            &config,
-            opts.file_type,
-            opts.glob,
-            &path_filters,
-            max_size,
-        )?;
-        if let Some(n) = opts.top {
-            search::rank::rank_top(&mut results, &root, n);
-        }
-        if opts.compact {
-            print_compact(&results, opts.run_opts);
-        } else {
-            let mut printer = Printer::new(use_color, opts.json);
-            if results.is_empty() && !opts.count && !opts.files_with_matches {
-                printer.print_no_matches(pattern);
+    let reader = match IndexReader::open(&ig) {
+        Ok(reader) => reader,
+        Err(error) => {
+            let mut results = search::fallback::search_brute_force(
+                &root,
+                pattern,
+                opts.ignore_case,
+                &config,
+                opts.file_type,
+                opts.glob,
+                &path_filters,
+                max_size,
+                use_excludes,
+            )?;
+            if let Some(n) = opts.top {
+                search::rank::rank_top(&mut results, &root, n);
             }
-            for file_matches in &results {
-                printer.print_file_matches(file_matches, opts.count, opts.files_with_matches);
+            if opts.compact {
+                print_compact(&results, opts.run_opts);
+            } else {
+                let mut printer = Printer::new(use_color, opts.json);
+                if results.is_empty() && !opts.count && !opts.files_with_matches {
+                    printer.print_no_matches(pattern);
+                }
+                for file_matches in &results {
+                    printer.print_file_matches(file_matches, opts.count, opts.files_with_matches);
+                }
             }
-        }
 
-        // Build missing indexes after results are printed. If an index already
-        // exists but is stale/corrupt, do not try to repair it on the search
-        // hot path; explicit `ig index` is safer and gives visible errors.
-        //
-        // Issue #8: previously the auto-build was gated on stdout being a TTY,
-        // which silently disabled it for agent / non-TTY callers (Claude Code,
-        // codex, CI). That left agents permanently on the brute-force path on
-        // unindexed projects. We now build inline for TTYs (live feedback) and
-        // fan out a detached `ig index` subprocess for non-TTY callers so the
-        // current call returns immediately while the index gets built in the
-        // background for the next call.
-        if !index_exists && std::io::IsTerminal::is_terminal(&std::io::stdout()) {
-            let _ = writer::build_index(&root, use_excludes, max_size);
-        } else if !index_exists {
-            let _ = spawn_background_index_build(&root);
-        } else {
-            // Invalid/stale index: never repaired inline on the search hot
-            // path (explicit `ig index` gives visible errors), but fan out the
-            // same detached rebuild as the missing-index case so agents are
-            // not stuck on brute-force until someone runs `ig index` by hand.
-            eprintln!(
-                "warning: existing index at {} is invalid or stale; rebuilding in background",
-                ig.display(),
-            );
-            let _ = spawn_background_index_build(&root);
-        }
+            // An active publisher will commit the replacement. Schedule repair
+            // after printing live results when an incomplete index has no writer.
+            if !index::lock::IndexLock::is_active(&ig) {
+                if !index_exists && std::io::IsTerminal::is_terminal(&std::io::stdout()) {
+                    let _ = writer::build_index(&root, use_excludes, max_size);
+                } else {
+                    if index_exists {
+                        eprintln!(
+                            "warning: existing index at {} is invalid or stale; rebuilding in background ({error:#})",
+                            ig.display()
+                        );
+                    }
+                    let _ = spawn_background_index_build(&root, use_excludes, max_size);
+                }
+            }
 
-        tracking::log_usage(search_command_label(opts));
-        return Ok(!results.is_empty());
-    }
+            tracking::log_usage(search_command_label(opts));
+            return Ok(!results.is_empty());
+        }
+    };
 
     let (mut results, search_stats) = indexed::search_indexed(
         &root,
+        &reader,
         pattern,
         opts.ignore_case,
         &config,
@@ -1452,6 +1445,7 @@ fn do_search(opts: &SearchOpts) -> Result<bool> {
         opts.glob,
         &path_filters,
         max_size,
+        use_excludes,
     )?;
 
     if let Some(n) = opts.top {
@@ -1567,12 +1561,19 @@ fn print_compact(results: &[search::matcher::FileMatches], run_opts: RunOptions)
 /// call. Used on the non-TTY (agent) auto-build path (issue #8): we don't
 /// want to block the agent's pipeline on a multi-second index build, but
 /// we also don't want to leave it permanently on brute-force search.
-fn spawn_background_index_build(root: &Path) -> Result<()> {
+fn spawn_background_index_build(root: &Path, use_excludes: bool, max_size: u64) -> Result<()> {
     use std::process::{Command, Stdio};
     let exe = std::env::current_exe().context("get current exe")?;
-    Command::new(exe)
+    let mut command = Command::new(exe);
+    command
         .arg("index")
         .arg(root)
+        .arg("--max-file-size")
+        .arg(max_size.to_string());
+    if !use_excludes {
+        command.arg("--no-default-excludes");
+    }
+    command
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -1722,39 +1723,6 @@ fn dir_size(path: &std::path::Path) -> u64 {
         }
     }
     total
-}
-
-fn index_artifacts_look_ready(ig: &std::path::Path, meta: &IndexMetadata) -> bool {
-    const LEXICON_ENTRY_SIZE: u64 = 18;
-
-    if meta.files.len() != meta.file_count as usize {
-        return false;
-    }
-
-    let Ok(lexicon) = std::fs::metadata(ig.join("lexicon.bin")) else {
-        return false;
-    };
-    let Ok(postings) = std::fs::metadata(ig.join("postings.bin")) else {
-        return false;
-    };
-
-    let lexicon_bytes = lexicon.len();
-    let postings_bytes = postings.len();
-    if lexicon_bytes % LEXICON_ENTRY_SIZE != 0 {
-        return false;
-    }
-
-    let ngrams = meta.ngram_count as u64;
-    if ngrams == 0 {
-        return lexicon_bytes == 0 && postings_bytes == 0;
-    }
-    if postings_bytes == 0 {
-        return false;
-    }
-
-    let slots = lexicon_bytes / LEXICON_ENTRY_SIZE;
-    let max_expected_slots = ngrams.saturating_mul(2).saturating_add(1024);
-    slots >= ngrams && slots <= max_expected_slots
 }
 
 fn format_age(secs: u64) -> String {

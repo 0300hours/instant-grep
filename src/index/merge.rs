@@ -141,7 +141,7 @@ pub fn merge_segments_streaming(
         // an empty postings.bin where there used to be a populated one.
         let tmp = postings_tmp_path(postings_path);
         File::create(&tmp).context("create empty postings.bin.tmp")?;
-        fs::rename(&tmp, postings_path).context("publish empty postings.bin")?;
+        crate::util::publish_durable(&tmp, postings_path).context("publish empty postings.bin")?;
         return Ok(StreamingMergeResult {
             entries_path,
             entry_count: 0,
@@ -413,7 +413,8 @@ pub fn build_lexicon_mmap_from_file(
     let lexicon_tmp = postings_tmp_path(lexicon_path);
     if entry_count == 0 {
         File::create(&lexicon_tmp).context("create empty lexicon.bin.tmp")?;
-        fs::rename(&lexicon_tmp, lexicon_path).context("publish empty lexicon.bin")?;
+        crate::util::publish_durable(&lexicon_tmp, lexicon_path)
+            .context("publish empty lexicon.bin")?;
         return Ok(());
     }
 

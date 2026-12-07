@@ -2,7 +2,13 @@
 //! Stored in `.ig/filedata.bin` during index build.
 //! Used by `read -s`, `context`, and `smart` commands for O(1) lookups.
 
+use std::path::Path;
+
 use serde::{Deserialize, Serialize};
+
+use super::metadata::IndexMetadata;
+use super::overlay::OverlayMetadata;
+use super::publication::Publication;
 
 /// Pre-computed metadata for a single file.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -60,12 +66,40 @@ impl FileDataIndex {
         bincode::deserialize(&bytes).ok()
     }
 
+    /// Base file data is valid only for files that the overlay has not replaced.
+    pub(crate) fn load_for_file(root: &Path, path: &Path) -> Option<(String, FileData)> {
+        let root = root.canonicalize().ok()?;
+        let absolute = path.canonicalize().ok()?;
+        let relative = absolute.strip_prefix(&root).ok()?.to_str()?;
+        let ig = crate::util::ig_dir(&root);
+        let generation = Publication::read_ready(&ig).ok()?;
+
+        if let Some(overlay) = OverlayMetadata::load(&ig).ok()? {
+            if overlay.added_files.iter().any(|file| file.path == relative) {
+                return None;
+            }
+            if !overlay.tombstone_doc_ids.is_empty() {
+                let base = IndexMetadata::load_from(&ig).ok()?;
+                for id in overlay.tombstone_doc_ids {
+                    if base.files.get(id as usize)?.path == relative {
+                        return None;
+                    }
+                }
+            }
+        }
+        let cache = Self::load(&ig)?;
+        if generation != Publication::read_ready(&ig).ok()? {
+            return None;
+        }
+        Some((relative.to_owned(), cache.get(relative)?.clone()))
+    }
+
     /// Save to .ig/filedata.bin
     pub fn save(&self, ig_dir: &std::path::Path) -> anyhow::Result<()> {
-        let path = ig_dir.join("filedata.bin");
+        let tmp = ig_dir.join("filedata.bin.tmp");
         let bytes = bincode::serialize(self)?;
-        std::fs::write(&path, &bytes)?;
-        Ok(())
+        std::fs::write(&tmp, &bytes)?;
+        crate::util::publish_durable(&tmp, &ig_dir.join("filedata.bin"))
     }
 }
 
