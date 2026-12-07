@@ -188,7 +188,8 @@ impl OverlayReader {
             })
             .collect();
 
-        for entry in self.lexicon.chunks_exact(LEXICON_ENTRY_SIZE) {
+        let (entries, _) = self.lexicon.as_chunks::<LEXICON_ENTRY_SIZE>();
+        for entry in entries {
             let stored_key = u64::from_le_bytes(entry[..8].try_into().unwrap());
             let Some(key) = stored_key.checked_sub(1) else {
                 continue;
