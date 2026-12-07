@@ -6,6 +6,9 @@ use std::time::{Duration, Instant};
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
+#[path = "index_refresh/watch_once.rs"]
+mod watch_once;
+
 fn project() -> TempDir {
     let project = tempfile::tempdir().unwrap();
     let root = project.path();
@@ -173,12 +176,7 @@ fn incomplete_publish_uses_live_search_and_can_be_rebuilt() {
     fs::write(root.join("src/new.rs"), term).unwrap();
 
     // Stand in for a live writer to keep the search from scheduling repair.
-    let lock = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(root.join(".ig/index.lock"))
-        .unwrap();
-    lock.lock().unwrap();
+    let lock = hold_index_lock(root);
     assert_eq!(search(root, term), [json!({"file":"src/new.rs"})]);
     drop(lock);
 
@@ -195,7 +193,7 @@ impl Drop for WatchProcess {
     }
 }
 
-fn wait_for(log: &Path, expected: impl Fn() -> bool) {
+fn wait_for(log: &Path, mut expected: impl FnMut() -> bool) {
     let deadline = Instant::now() + Duration::from_secs(12);
     while !expected() {
         assert!(
@@ -205,6 +203,32 @@ fn wait_for(log: &Path, expected: impl Fn() -> bool) {
         );
         std::thread::sleep(Duration::from_millis(40));
     }
+}
+
+fn hold_index_lock(root: &Path) -> fs::File {
+    let lock = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(root.join(".ig/index.lock"))
+        .unwrap();
+    lock.lock().unwrap();
+    lock
+}
+
+fn start_watcher(root: &Path, directory: &str) -> (WatchProcess, std::path::PathBuf) {
+    let log = root.join(".ig/watch.log");
+    let watcher = WatchProcess(
+        ig(root)
+            .args(["watch", directory])
+            .stdout(Stdio::null())
+            .stderr(fs::File::create(&log).unwrap())
+            .spawn()
+            .unwrap(),
+    );
+    wait_for(&log, || {
+        fs::read_to_string(&log).unwrap().contains("Watching ")
+    });
+    (watcher, log)
 }
 
 fn wait_for_indexed(log: &Path, root: &Path, term: &str, files: &[&str]) {
@@ -227,18 +251,7 @@ fn watcher_refreshes_only_its_directory_and_preserves_agent_updates() {
     fs::write(root.join("src/before.rs"), "startup_reconcile_hkm").unwrap();
     fs::write(root.join("scripts/outside.rs"), "outside_directory_xbg").unwrap();
 
-    let log = root.join(".ig/watch.log");
-    let _watch = WatchProcess(
-        ig(root)
-            .args(["watch", "./src"])
-            .stdout(Stdio::null())
-            .stderr(fs::File::create(&log).unwrap())
-            .spawn()
-            .unwrap(),
-    );
-    wait_for(&log, || {
-        fs::read_to_string(&log).unwrap().contains("Watching ")
-    });
+    let (_watch, log) = start_watcher(root, "./src");
     wait_for_indexed(&log, root, "startup_reconcile_hkm", &["src/before.rs"]);
     wait_for_indexed(&log, root, "outside_directory_xbg", &[]);
 

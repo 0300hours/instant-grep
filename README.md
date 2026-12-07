@@ -28,7 +28,7 @@ Drop-in replacement for `grep`, `cat`, `ls`, `find`, `git status/log/diff` — b
 
 - **Trigram-indexed regex** that beats `ripgrep` 2–8× on warm caches with byte-identical match parity.
 - **Token-compressed CLI** (`ig git status/log/diff`, `ig read -s`, `ig ls`, …) shipped as drop-ins for AI agents.
-- **One-shot search** — each query opens the on-disk index. Use `ig index --changed` after edits or run `ig watch` to refresh it in the background.
+- **One-shot search** — each query opens the on-disk index. Use `ig watch --once .` for a blocking refresh after edits or run `ig watch` for background updates.
 - **One-line install**: `curl … install.sh | bash`. Indexes live in `~/.cache/ig/` (XDG-compliant, no `.ig/` folder to gitignore).
 
 ## Why instant-grep?
@@ -502,90 +502,98 @@ index, no duplicates.
 ### Index management
 
 ```bash
-ig index .                                      # reconcile the project
-ig index --changed src/lib.rs --changed src/io.rs # wait for these edits to be indexed
-ig watch ./src                                  # refresh after saves under src/
-ig status .                                     # show stats
+ig watch --once .  # refresh detected changes and exit
+ig index .         # reconcile the project and regenerate context files
+ig status .        # show index statistics
 ```
 
-Pass `--changed` once per saved path, relative to the project root or absolute
-within it. Pass both paths for a rename. A successful refresh publishes the
-updates before the next search. Add `--json` for the refresh mode and the number
-of paths updated or removed. Initial builds, index recovery, and compaction can
-scan the entire project.
+#### Refresh specific files with `--changed`
 
-`ig watch` runs in the foreground until stopped. It monitors the given directory
-recursively and updates the shared project index. It also scans that directory
-periodically to recover missed events. For an agent that will search immediately
-after saving, run `ig index --changed` and wait for it to finish.
+After an agent saves a batch of edits, pass the paths it changed in a single
+invocation. Wait for exit code `0` before running the next indexed search.
+
+```bash
+ig index --changed src/lib.rs --changed 'src/file with spaces.rs' --json &&
+  ig search -F new_identifier .
+```
+
+Repeat `--changed` for each file. Relative paths are resolved from the project
+root, including when you invoke `ig` from a subdirectory. Absolute paths inside
+the project work too. To refresh a different project, pass its root explicitly.
+
+```bash
+# Refresh an edited file in another project
+ig index /path/to/project --changed src/lib.rs
+
+# Report both paths after renaming a file
+ig index --changed src/old.rs --changed src/new.rs
+
+# Report the former path after deleting a file
+ig index --changed src/removed.rs
+```
+
+The refresh rereads eligible reported files even if their sizes and modification
+times are unchanged. The project's ignore rules, directory exclusions, file size
+limit, and binary filter still apply. When a command changes an unknown set of
+files, run `ig watch --once .` from the project root.
+
+With `--json`, the command prints one result to stdout and sends diagnostics to
+stderr. A two-file refresh can return the following result.
+
+```json
+{"mode":"overlay","updated":2,"removed":0}
+```
+
+- `overlay` means the update was applied to the incremental index. The counts
+  report the file entries updated or removed by this invocation.
+- `rebuild` means the command built a new project-wide index. `updated` counts
+  every file indexed by the rebuild. Initial builds, cache recovery, and large
+  accumulated changes can take this path.
+- `unchanged` means the index needed no eligible updates or removals.
+
+#### Watch a directory
+
+```bash
+ig watch ./src
+```
+
+The watcher runs in the foreground. The operating system sends file events when
+a file in the watched directory or its subdirectories is created, edited,
+renamed, or deleted. Saving `src/main.rs` can produce several notifications.
+`ig` groups nearby events into one index refresh, waiting for **250 ms** of
+quiet and capping the batching window at **1 second**.
+
+Every **30 seconds**, a catch-up scan compares file sizes and modification times
+in the watched directory to recover missed changes. Use the same `ig` build
+for the watcher and CLI when they share an index.
+
+#### Refresh detected changes once
+
+Run `ig watch --once .` from the project root after saving edits. It checks the
+working tree, publishes detected changes to the shared index, and exits. Wait
+for exit code `0` before searching. You can run the command on its own or
+alongside a watcher.
+
+```bash
+ig watch --once . && ig search -F new_identifier .
+```
+
+Use `ig watch --once ./src` to check just `src/` and its subdirectories. The
+check detects added and removed files and compares file size and modification
+time for existing files. Use `ig index --changed` for known edits that preserve
+both values. Small batches update the overlay. An initial build, recovery, or
+compaction can scan the full project. Add `--json` for the same refresh report
+as `ig index --changed`.
 
 ### Update management
 
-`ig update` has three jobs:
-
-1. update the `ig` binary itself from the latest GitHub release;
-2. re-run `ig setup --quiet` so `~/.claude/` hooks/rules and `~/.codex/AGENTS.md`
-   stay aligned with the current binary;
-3. refresh project indexes when the index format changed or new projects need
-   an index.
-
-By default, `ig update` updates the binary and syncs agent config:
+`ig update` installs a newer binary when one is available and synchronizes agent
+configuration during the upgrade. Use `ig index /path/to/project` to refresh a
+project's index and the cache commands to inspect or clean up cached indexes.
 
 ```bash
-ig update                         # update ig + sync Claude/Codex agent config
-ig update --self-only             # skip index refresh, still sync agent config
-```
-
-Refresh indexes without touching the binary:
-
-```bash
-ig update --indexes               # refresh the current project index
-ig update .                       # same: path implies index refresh
-ig update /path/to/project        # refresh one explicit project
-```
-
-Detect projects under a directory and refresh all of them:
-
-```bash
-ig update --all ~/Documents/lab/sandbox
-ig update --all ~/work
-```
-
-`--all` detects project roots by looking for markers such as `.git`,
-`package.json`, `Cargo.toml`, `pyproject.toml`, `go.mod`, `composer.json`,
-`pnpm-workspace.yaml`, `bun.lock`, `Gemfile`, `pom.xml`, and similar files.
-It then builds missing indexes and rebuilds stale indexes whose metadata does
-not match the current `INDEX_VERSION`.
-
-Safety rules for broad scans:
-
-- hidden directories under the scanned root are skipped (`.bun`, `.cache`,
-  `.cargo`, `.nvm`, `.oh-my-zsh`, `.vscode-server`, etc.);
-- dependency/build folders are skipped (`node_modules`, `target`, `vendor`,
-  `dist`, `build`, `.next`, `.turbo`, coverage folders, virtualenvs, etc.);
-- XDG cache entries pointing to those skipped locations are ignored;
-- if you explicitly pass a hidden directory as the root, `ig` treats that as an
-  intentional target.
-
-For remote machines, install/update the binary once, then refresh indexes with
-one command:
-
-```bash
-ssh kev@192.168.1.57 '~/.local/bin/ig update --all ~/Documents/lab/sandbox'
-```
-
-Scanning the whole home is allowed, but usually less useful than targeting the
-workspace folder:
-
-```bash
-ssh kev@192.168.1.57 '~/.local/bin/ig update --all ~'
-```
-
-Manual alternatives remain available when you want tighter control:
-
-```bash
-ig status /path/to/project        # check whether an index exists/stale
-ig index /path/to/project         # force a full rebuild for one project
+ig update                         # update the binary and sync agent config
+ig index /path/to/project         # reconcile a project index
 ig cache-ls                       # inspect cached indexes
 ig gc --dry-run                   # preview orphan/stale cache cleanup
 ig gc --max-size 5GB --dry-run    # preview size-cap LRU cleanup

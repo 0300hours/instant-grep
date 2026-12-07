@@ -12,7 +12,7 @@ use notify::event::{AccessKind, AccessMode, ModifyKind};
 use notify::{Event, EventKind, RecursiveMode, Watcher};
 
 use crate::index::publication::IndexOptions;
-use crate::index::refresh::{self, RefreshMode};
+use crate::index::refresh::{self, RefreshMode, RefreshReport};
 use crate::util::{find_root_or, ig_dir};
 use crate::walk::excluded_directory;
 
@@ -22,7 +22,11 @@ const RECONCILE_INTERVAL: Duration = Duration::from_secs(30);
 const MAX_QUEUED_EVENTS: usize = 256;
 const MAX_BATCH_PATHS: usize = 512;
 
-pub(crate) fn run(directory: &Path, options: IndexOptions) -> Result<()> {
+pub(crate) fn run(
+    directory: &Path,
+    options: IndexOptions,
+    once: bool,
+) -> Result<Option<RefreshReport>> {
     let directory = directory
         .canonicalize()
         .context("resolve watch directory")?;
@@ -39,6 +43,13 @@ pub(crate) fn run(directory: &Path, options: IndexOptions) -> Result<()> {
         .canonicalize()
         .context("resolve project root")?;
     crate::guard_suspicious_root(&root)?;
+
+    if once {
+        let report = refresh::refresh_watch(&root, &directory, options, &AHashSet::new(), true)
+            .context("refreshing watch directory")?;
+        return Ok(Some(report));
+    }
+
     let index_dir = ig_dir(&root);
 
     let (send, events) = mpsc::sync_channel(MAX_QUEUED_EVENTS);
@@ -82,7 +93,8 @@ pub(crate) fn run(directory: &Path, options: IndexOptions) -> Result<()> {
         .with_context(|| format!("watch {}", directory.display()))?;
 
     // Register first so events that arrive during the initial scan stay queued.
-    watch_loop(&root, &directory, options, &events, &overflow)
+    watch_loop(&root, &directory, options, &events, &overflow)?;
+    Ok(None)
 }
 
 fn reports_change(kind: EventKind) -> bool {

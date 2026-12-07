@@ -254,21 +254,23 @@ import DocsLayout from "@/layouts/docs.astro"
       </h2>
 
       <p class="text-sm text-muted-foreground mb-4">
-        Any agent with shell access can use ig. Build the index once, then query from any agent or script.
+        Any agent with shell access can use ig. After saving an edit batch, pass the saved paths to
+        <a href="/docs/cli#index-changed"><code>ig index --changed</code></a> when you know them.
+        For a refresh that discovers changes, run <a href="/docs/cli#watch-once"><code>ig watch --once .</code></a>
+        from the project root and wait for it to succeed before searching.
       </p>
 
       <div class="code-block rounded-lg overflow-hidden mb-4">
-        <div class="px-4 py-2.5 bg-secondary/50 border-b border-border text-xs font-mono text-muted-foreground/50">agent setup script</div>
+        <div class="px-4 py-2.5 bg-secondary/50 border-b border-border text-xs font-mono text-muted-foreground/50">agent setup and edit workflow</div>
         <pre class="p-4 font-mono text-sm leading-relaxed overflow-x-auto"><code set:html={`<span class="theme-comment">#!/bin/bash</span>
 <span class="theme-orange"># Set up ig for agent use</span>
 
 <span class="theme-orange"># 0. Auto-configure agent (run once after install)</span>
 <span class="theme-blue">ig</span> setup
 
-<span class="theme-orange"># 1. Every search is a one-shot process — the index auto-builds</span>
-<span class="theme-orange">#    on first use and rebuilds inline when stale. No daemon.</span>
-RESULT=$(<span class="theme-blue">ig</span> --json <span class="theme-gold">"$PATTERN"</span> <span class="theme-gold">"$PROJECT_ROOT"</span>)
-<span class="theme-blue">echo</span> <span class="theme-gold">"$RESULT"</span> | <span class="theme-blue">jq</span> <span class="theme-gold">'.matches[] | .file + ":" + (.line|tostring)'</span>`}></code></pre>
+<span class="theme-orange"># 1. After saving edits, refresh the index and search after it succeeds</span>
+<span class="theme-blue">ig</span> watch --once <span class="theme-gold">"$PROJECT_ROOT"</span> &amp;&amp;
+  <span class="theme-blue">ig</span> search --json <span class="theme-gold">"$PATTERN"</span> <span class="theme-gold">"$PROJECT_ROOT"</span>`}></code></pre>
       </div>
 
       <div class="code-block rounded-lg overflow-hidden">
