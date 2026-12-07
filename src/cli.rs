@@ -139,6 +139,10 @@ pub enum Commands {
         /// Directory to watch recursively
         #[arg(default_value = ".")]
         directory: std::path::PathBuf,
+
+        /// Check the directory once and exit after the index refresh completes
+        #[arg(long)]
+        once: bool,
     },
 
     /// Show index statistics

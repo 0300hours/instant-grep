@@ -122,6 +122,10 @@ Resolve the project root separately to locate the shared index. Convert events
 to project-relative paths and send batches through the same locked index writer
 as the CLI. Put the watcher in `src/watch.rs`.
 
+`ig watch --once <directory>` runs the same directory reconciliation as a
+blocking command. An agent can run `ig watch --once .` from the project root
+after a batch of edits and wait for the published index before searching.
+
 - Register the watch before the startup reconciliation so edits during startup
   stay queued. Filter `.ig`, the resolved index cache, and ignored/generated paths
   before queuing, and route known ignore-policy changes to reconciliation. Scope

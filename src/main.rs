@@ -206,15 +206,7 @@ fn main() -> Result<()> {
                 };
                 let report = index::refresh::refresh_paths(&root, options, &changed)
                     .context("refreshing changed paths")?;
-                if json {
-                    println!("{}", serde_json::to_string(&report)?);
-                } else {
-                    eprintln!(
-                        "Refreshed index ({} updated, {} removed)",
-                        report.updated, report.removed
-                    );
-                }
-                return Ok(());
+                return print_refresh_report(&report, json);
             }
             let start = Instant::now();
             let meta =
@@ -234,14 +226,14 @@ fn main() -> Result<()> {
             }
         }
 
-        Some(Commands::Watch { directory }) => {
-            watch::run(
-                &directory,
-                IndexOptions {
-                    use_default_excludes: !no_default_excludes,
-                    max_file_size: max_file_size.unwrap_or(DEFAULT_MAX_FILE_SIZE),
-                },
-            )?;
+        Some(Commands::Watch { directory, once }) => {
+            let options = IndexOptions {
+                use_default_excludes: !no_default_excludes,
+                max_file_size: max_file_size.unwrap_or(DEFAULT_MAX_FILE_SIZE),
+            };
+            if let Some(report) = watch::run(&directory, options, once)? {
+                print_refresh_report(&report, json)?;
+            }
         }
 
         Some(Commands::Status { path }) => {
@@ -1554,6 +1546,18 @@ fn print_compact(results: &[search::matcher::FileMatches], run_opts: RunOptions)
         }
         println!();
     }
+}
+
+fn print_refresh_report(report: &index::refresh::RefreshReport, json: bool) -> Result<()> {
+    if json {
+        println!("{}", serde_json::to_string(report)?);
+    } else {
+        eprintln!(
+            "Refreshed index ({} updated, {} removed)",
+            report.updated, report.removed
+        );
+    }
+    Ok(())
 }
 
 /// Spawn a detached `ig index <root>` so the current search can return
