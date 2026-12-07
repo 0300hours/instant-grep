@@ -2,6 +2,23 @@
 
 All notable changes to `instant-grep` are documented here. Format roughly follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions adhere to [SemVer](https://semver.org/).
 
+## [2.5.1]
+
+### Added
+
+- Refresh known changes with `ig index --changed <path>`. Repeat `--changed` to refresh several paths together.
+- Watch a directory with `ig watch <directory>`. Use `ig watch --once <directory>` to refresh detected changes and wait for completion.
+
+### Fixed
+
+- Recheck binary exclusions when refreshing an index after a file changes.
+- Download installs and updates from the maintained `0300hours/instant-grep` fork.
+
+### Changed
+
+- Draft releases from tags whose commits passed CI on `main`.
+- Keep older release downloads available for version-pinned installs.
+
 ## [2.0.1] — 2026-05-22
 
 ### Fixed
