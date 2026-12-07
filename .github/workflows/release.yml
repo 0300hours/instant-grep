@@ -56,23 +56,15 @@ jobs:
   build:
     name: Build ${{ matrix.target }}
     needs: verify
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     strategy:
       matrix:
         include:
           - target: x86_64-unknown-linux-gnu
-            os: ubuntu-latest
             artifact: ig-linux-x86_64
           - target: aarch64-unknown-linux-gnu
-            os: ubuntu-latest
             artifact: ig-linux-aarch64
             cross: true
-          - target: x86_64-apple-darwin
-            os: macos-latest
-            artifact: ig-macos-x86_64
-          - target: aarch64-apple-darwin
-            os: macos-latest
-            artifact: ig-macos-aarch64
 
     steps:
       - uses: actions/checkout@v4
@@ -102,15 +94,6 @@ jobs:
           mkdir -p release
           cp "target/${{ matrix.target }}/release/ig" "release/${{ matrix.artifact }}"
           chmod +x "release/${{ matrix.artifact }}"
-
-      - name: Sign macOS binary (ad-hoc with stable identifier)
-        if: runner.os == 'macOS'
-        run: |
-          codesign --sign - --force \
-            --identifier dev.makfly.ig \
-            --options runtime \
-            "release/${{ matrix.artifact }}"
-          codesign --verify --verbose "release/${{ matrix.artifact }}"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -173,6 +156,4 @@ jobs:
           files: |
             release/ig-linux-x86_64
             release/ig-linux-aarch64
-            release/ig-macos-x86_64
-            release/ig-macos-aarch64
             release/checksums.txt
