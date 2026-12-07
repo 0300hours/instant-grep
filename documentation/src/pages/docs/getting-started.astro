@@ -100,25 +100,16 @@ ig setup
     </div>
   </div>
 
-  <h2>The index builds itself</h2>
+  <h2>Build the project index</h2>
   <p>
-    There is no manual index step. The first <code>ig</code> search on a project builds
-    the sparse n-gram index inline before returning results, and stores it in the
-    XDG cache (<code>~/.cache/ig/projects/&lt;hash&gt;/</code>, or
-    <code>~/Library/Caches/ig/</code> on macOS) — never inside your repo. If you want
-    to force a build, <code>ig index</code> still works:
+    On a project without an index, <code>ig search</code> reads live files and starts
+    a build. To build the index before your first search, run <code>ig index .</code>.
+    Index files go in the user cache by default. A project can also keep its index
+    in a local <code>.ig/</code> directory.
   </p>
 
   <Code
-    code={`$ ig index .
-
-* Scanning directory tree
-* Skipping 38 excluded directories (node_modules, target, .git, ...)
-* Building sparse n-gram index: 1,552 files (SPIMI, 2 segments)
-+ Index built in 450ms
-   lexicon:  31 MB   (~/.cache/ig/projects/<hash>/lexicon.bin)
-   postings: 7.1 MB  (~/.cache/ig/projects/<hash>/postings.bin)
-   metadata: 111 KB  (~/.cache/ig/projects/<hash>/metadata.bin)`}
+    code={`ig index .`}
     lang="bash"
     theme="github-dark"
   />
@@ -169,22 +160,26 @@ ig --type rs "pub fn" .`}
     theme="github-dark"
   />
 
-  <h2>How auto-build works</h2>
+  <h2>Refresh the index after edits</h2>
   <p>
-    Every <code>ig</code> command is a one-shot process. When you run a search it
-    resolves the project root, finds the matching index in the XDG cache, and
-    mmap's it. If the index is missing — or older than any source file, or built
-    against an out-of-date <code>INDEX_VERSION</code> — it rebuilds inline before
-    answering. You never call <code>ig index</code> manually.
+    After saving a batch of edits, run <code>ig watch --once .</code> from the project
+    root and wait for it to succeed before searching. It finds changes on disk and
+    publishes them to the index before returning.
   </p>
 
-  <ol>
-    <li><code>ig "pattern" .</code> called</li>
-    <li>Resolve project root, locate <code>~/.cache/ig/projects/&lt;hash&gt;/</code></li>
-    <li>If the index is missing or stale, build/refresh it inline</li>
-    <li>mmap the index, extract n-grams from the regex, intersect posting lists, verify matches</li>
-    <li>Results printed, process exits</li>
-  </ol>
+  <Code
+    code={`ig watch --once . &&
+  ig search -F new_identifier .`}
+    lang="bash"
+    theme="github-dark"
+  />
+
+  <p>
+    Pass <code>./src</code> to <a href="/docs/cli#watch-once"><code>ig watch --once</code></a>
+    to check that directory. Run <code>ig watch ./src</code> to pick up editor saves
+    in the background. If you already know the exact files to refresh, pass them to
+    <a href="/docs/cli#index-changed"><code>ig index --changed</code></a>.
+  </p>
 
   <h2>Next steps</h2>
   <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 not-prose">

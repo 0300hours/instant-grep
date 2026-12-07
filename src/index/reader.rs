@@ -1,15 +1,17 @@
 use std::fs::File;
 use std::path::Path;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
 use memmap2::Mmap;
 
-use crate::index::metadata::IndexMetadata;
+use crate::index::metadata::{INDEX_VERSION, IndexMetadata};
 use crate::index::ngram::{
-    NgramKey, POSITION_ZONE_COUNT, POSITION_ZONE_OVERFLOW_BIT, POSITION_ZONE_SIZE, loc_bit,
+    BigramDfTable, NgramKey, POSITION_ZONE_COUNT, POSITION_ZONE_OVERFLOW_BIT, POSITION_ZONE_SIZE,
+    loc_bit,
 };
 use crate::index::overlay::OverlayReader;
 use crate::index::postings::{self, DocId};
+use crate::index::publication::Publication;
 use crate::index::vbyte::{self, PostingEntry};
 use crate::query::plan::NgramQuery;
 
@@ -49,16 +51,22 @@ pub struct ResolveStats {
 
 pub struct IndexReader {
     pub metadata: IndexMetadata,
+    pub df_table: Option<BigramDfTable>,
     lexicon: Mmap,
     postings: Mmap,
     table_size: usize,
-    overlay: Option<OverlayReader>,
+    pub(super) overlay: Option<OverlayReader>,
 }
 
 impl IndexReader {
     pub fn open(ig_dir: &Path) -> Result<Self> {
+        let generation = Publication::read_ready(ig_dir)?;
         let metadata = IndexMetadata::load_from(ig_dir).context("load metadata")?;
 
+        ensure!(
+            metadata.version == INDEX_VERSION,
+            "incompatible index version"
+        );
         validate_metadata(&metadata)?;
 
         let lexicon_path = ig_dir.join("lexicon.bin");
@@ -98,23 +106,26 @@ impl IndexReader {
 
         let table_size = lexicon.len() / LEXICON_ENTRY_SIZE;
 
-        // Try to load overlay if it exists. Log open errors instead of
-        // collapsing them to None: silent swallows masked a daemon bug where a
-        // mid-write overlay would stay invisible until process restart.
-        let overlay = match OverlayReader::open(ig_dir) {
-            Ok(opt) => opt,
-            Err(e) => {
-                eprintln!(
-                    "[ig] overlay open failed in {}: {:#} (serving base only)",
-                    ig_dir.display(),
-                    e
-                );
-                None
-            }
-        };
+        let overlay = OverlayReader::open(ig_dir)?;
+        if let Some(ref overlay) = overlay {
+            ensure!(
+                overlay.metadata.base_file_count == metadata.file_count
+                    && overlay.metadata.base_git_commit == metadata.git_commit,
+                "overlay does not match base index"
+            );
+        }
+        let df_table = metadata
+            .built_with_idf
+            .then(|| BigramDfTable::load_index_weights(ig_dir, generation.is_some()))
+            .transpose()?;
+        ensure!(
+            generation == Publication::read_ready(ig_dir)?,
+            "index changed while opening it"
+        );
 
         Ok(Self {
             metadata,
+            df_table,
             lexicon,
             postings,
             table_size,

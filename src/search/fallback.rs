@@ -32,6 +32,7 @@ pub fn search_brute_force(
     glob_filter: Option<&str>,
     path_filters: &[String],
     max_file_size: u64,
+    use_default_excludes: bool,
 ) -> Result<Vec<FileMatches>> {
     let regex = RegexBuilder::new(pattern)
         .case_insensitive(case_insensitive)
@@ -51,8 +52,14 @@ pub fn search_brute_force(
         }
     }
 
-    let paths =
-        walk_files(root, true, max_file_size, type_filter, glob_filter).context("walking files")?;
+    let paths = walk_files(
+        root,
+        use_default_excludes,
+        max_file_size,
+        type_filter,
+        glob_filter,
+    )
+    .context("walking files")?;
 
     let mut results: Vec<FileMatches> = paths
         .par_iter()

@@ -10,17 +10,17 @@ import { Code } from "astro:components"
 
   <div class="docs-callout">
     <div>
-      <p><strong>v2.0.0:</strong> <code>ig</code> is process-per-invocation — there is no
-      daemon. The <code>daemon</code>, <code>query</code>, <code>watch</code>,
-      <code>warm</code>, <code>hold</code>, and <code>projects</code> subcommands were
-      removed. v2.0.0 also adds 33 RTK-parity command wrappers (test runners, linters,
-      build tools, git platforms, cloud CLIs) — see <a href="#rtk-wrappers">Command wrappers</a> below.</p>
+      <p>Each search opens the project index in a one-shot process. Use
+      <a href="#watch-once"><code>ig watch --once .</code></a> after agent edits or run
+      <a href="#watch"><code>ig watch</code></a> for background refreshes.
+      v2.0.0 added 33 RTK-parity command wrappers for test runners, linters, build tools,
+      git platforms, and cloud CLIs. See <a href="#rtk-wrappers">Command wrappers</a>.</p>
     </div>
   </div>
 
   <!-- Quick nav -->
   <nav class="quick-nav" aria-label="Commands">
-    {["search", "index", "status", "files", "symbols", "context", "ls", "read", "smart", "pack", "gain", "setup", "git", "import-rtk", "rtk-wrappers", "global-flags"].map((cmd) => (
+    {["search", "index", "watch", "status", "files", "symbols", "context", "ls", "read", "smart", "pack", "gain", "setup", "git", "import-rtk", "rtk-wrappers", "global-flags"].map((cmd) => (
       <a href={`#${cmd}`} class="quick-nav-link">ig {cmd}</a>
     ))}
   </nav>
@@ -52,7 +52,7 @@ import { Code } from "astro:components"
   <section id="search">
     <h2>ig search</h2>
 
-    <p>The primary command. Searches for regex patterns across indexed files. Auto-builds the index on first run, and rebuilds it inline whenever it is stale.</p>
+    <p>Search for regex patterns across indexed files. With a missing or unreadable index, search reads live files and can start a build. To pick up source edits in an existing index, use <a href="#index"><code>ig index</code></a> or run <a href="#watch"><code>ig watch</code></a>.</p>
 
     <div class="docs-callout">
       <div>
@@ -158,21 +158,74 @@ ig --stats "use std" .`} lang="bash" theme="github-dark" />
   <section id="index">
     <h2>ig index</h2>
 
-    <p>Build or rebuild the sparse n-gram index for a directory. The index is written under <code>~/.cache/ig/projects/&lt;hash&gt;/</code> (XDG cache; <code>~/Library/Caches/ig/</code> on macOS) — never inside the repo. <code>ig search</code> calls this automatically when no index exists or the index is stale, so you rarely run it by hand.</p>
+    <p>Build or reconcile the project’s sparse n-gram index. By default, index files live in the user cache under <code>ig/projects/&lt;hash&gt;/</code>. Projects with a local <code>.ig/</code> index use that directory.</p>
 
     <div class="relative">
       <div class="code-label">syntax</div>
-      <Code code={`ig index [PATH]   # default: current directory`} lang="bash" theme="github-dark" />
+      <Code code={`ig index [PROJECT_PATH]
+ig index [PROJECT_PATH] --changed FILE [--changed FILE]... [--json]`} lang="bash" theme="github-dark" />
     </div>
+
+    <p>Use <code>ig index .</code> to compare the working tree with the index and regenerate project context files. For a blocking refresh when a formatter or checkout changed files you can’t enumerate, use <a href="#watch-once"><code>ig watch --once .</code></a>.</p>
+
+    <h3 id="index-changed">Refresh specific files with <code>--changed</code></h3>
+
+    <p>After the files have been saved, pass one <code>--changed</code> per file in a single command. Exit code <code>0</code> means the refresh completed. An agent can then run its next indexed search. A nonzero exit means the agent should retry the refresh or use <code>ig search --no-index</code> to read the working tree directly.</p>
 
     <div class="relative">
       <div class="code-label">examples</div>
-      <Code code={`# Index current directory
-ig index
+      <Code code={`# Refresh an edit batch, then search after it succeeds
+ig index --changed src/lib.rs --changed 'src/file with spaces.rs' --json &&
+  ig search -F new_identifier .
 
-# Index specific path
-ig index /path/to/project`} lang="bash" theme="github-dark" />
+# Refresh an edit in another project
+ig index /path/to/project --changed src/lib.rs
+
+# Rename and deletion, after the filesystem operation
+ig index --changed src/old.rs --changed src/new.rs
+ig index --changed src/removed.rs`} lang="bash" theme="github-dark" />
     </div>
+
+    <ul>
+      <li>Supply paths relative to the resolved project root or absolute paths inside that root. The command applies each path once, even if it appears multiple times.</li>
+      <li>Report both names for a rename and the former path for a deletion. Eligible new files are added, and entries are removed when their files disappear or become ineligible.</li>
+      <li>Reported files are reread even if their modification times and sizes match the index. Ignore rules, default directory exclusions, the file size limit, and binary filtering still apply.</li>
+      <li>Small batches update the existing overlay and preserve earlier updates. A missing or invalid index, different indexing options, or a combined overlay that exceeds 100 paths or its memory budget can trigger a project-wide rebuild. Changes to <code>.gitignore</code> or <code>.ignore</code> trigger a project-wide comparison because they can affect other files.</li>
+    </ul>
+
+    <p>Run <code>ig pack</code> if you also need a fresh project context summary after the edit batch.</p>
+
+    <h3 id="index-refresh-result">Refresh result with <code>--json</code></h3>
+    <p><code>ig index --changed</code> and <code>ig watch --once</code> both accept <code>--json</code>. A successful refresh prints one JSON object to stdout. Progress and diagnostics go to stderr.</p>
+    <Code code={'{"mode":"overlay","updated":2,"removed":0}'} lang="json" theme="github-dark" />
+
+    <table>
+      <thead><tr><th>Mode</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td><code>overlay</code></td><td>The incremental index was updated. <code>updated</code> and <code>removed</code> count entries affected by this batch.</td></tr>
+        <tr><td><code>rebuild</code></td><td>The project index was rebuilt. <code>updated</code> counts all files in the new index. <code>removed</code> counts entries absent from the new index when the previous index can be compared, and is <code>0</code> otherwise.</td></tr>
+        <tr><td><code>unchanged</code></td><td>The existing index needed no eligible updates or removals. Both counts are <code>0</code>.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <!-- ig watch -->
+  <section id="watch">
+    <h2>ig watch</h2>
+    <p>Run <code>ig watch ./src</code> to monitor <code>src/</code> and its subdirectories and refresh the project’s shared index. The command stays in the foreground until stopped.</p>
+    <p>File events are notifications from the operating system when a file is created, edited, renamed, or deleted. A save to <code>src/main.rs</code> can generate several notifications. <code>ig</code> groups nearby events into one refresh, waiting for <strong>250 ms</strong> of quiet and capping the batching window at <strong>1 second</strong>.</p>
+    <p>A catch-up scan runs every <strong>30 seconds</strong>. It compares file sizes and modification times in the watched directory to recover missed changes.</p>
+    <p>Use the same <code>ig</code> build and indexing options for processes sharing an index.</p>
+
+    <h3 id="watch-once">Run one refresh with <code>--once</code></h3>
+    <p>After saving changes, run <code>ig watch --once .</code> from the project root. It checks the directory immediately, publishes detected changes to the same project index used by search, and exits. A successful exit means the refresh is complete, including when the index is already current.</p>
+    <Code code={`ig watch --once . && ig search -F new_identifier .
+
+# Check a narrower directory and print a JSON result
+ig watch --once ./src --json`} lang="bash" theme="github-dark" />
+    <p>The scan detects additions, removals, and changes in file size or modification time. Changing <code>PORT=3000</code> to <code>PORT=4000</code> keeps the file the same size. If a script also restores the original modification time after saving, pass the file to <a href="#index-changed"><code>ig index --changed</code></a> to reread it.</p>
+    <p>The directory argument limits the scan during incremental refreshes. A missing or unusable index, or compaction, can trigger a full project rebuild.</p>
+    <p>See the <a href="#index-refresh-result">refresh result</a> for JSON fields and modes.</p>
   </section>
 
   <!-- ig status -->

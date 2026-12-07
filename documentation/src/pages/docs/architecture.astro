@@ -391,12 +391,11 @@ import DocsLayout from "@/layouts/docs.astro"
       </h2>
 
       <p class="text-sm text-muted-foreground mb-4 leading-relaxed">
-        There is <strong class="text-foreground">no daemon</strong>, no Unix socket, and no
-        background filesystem watcher. Every <code class="font-mono">ig</code> command is a
-        one-shot Rust process: it resolves the project root, mmap's the on-disk index,
-        serves the request, and exits. The OS page cache absorbs almost everything a
-        long-lived process would have kept in user space — a warm second query inside
-        the same shell session matches the old daemon hot-path numbers.
+        Each search is a one-shot Rust process that resolves the project root,
+        memory-maps the on-disk index, serves the request, and exits. The OS page
+        cache keeps the index warm across queries. The optional
+        <a href="/docs/cli#watch"><code class="font-mono">ig watch</code></a> command
+        refreshes the shared index on disk while searches run in their own processes.
       </p>
 
       <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-4">
@@ -404,7 +403,7 @@ import DocsLayout from "@/layouts/docs.astro"
           <div class="text-sm font-mono font-bold mb-2 theme-blue">First query (cold cache)</div>
           <ul class="text-xs text-muted-foreground space-y-1">
             <li>• Open index files, take page faults on first access</li>
-            <li>• If the index is missing or stale, build it inline first</li>
+            <li>• Scan live files and start a build if the index cannot be opened</li>
             <li>• ~5–15 ms once pages are resident</li>
           </ul>
         </div>
@@ -420,11 +419,12 @@ import DocsLayout from "@/layouts/docs.astro"
       </div>
 
       <div class="code-block rounded-lg overflow-hidden">
-        <pre class="p-4 font-mono text-sm overflow-x-auto"><code set:html={`<span class="theme-orange"># Every command is a one-shot process — just run a search</span>
+        <pre class="p-4 font-mono text-sm overflow-x-auto"><code set:html={`<span class="theme-orange"># Run a one-shot search</span>
 <span class="theme-blue">ig</span> <span class="theme-gold">"async fn"</span> src/
 
-<span class="theme-orange"># The index auto-builds on first search; force a rebuild with</span>
+<span class="theme-orange"># Reconcile the project index or pass the edited paths</span>
 <span class="theme-blue">ig</span> index .
+<span class="theme-blue">ig</span> index --changed src/lib.rs --changed src/io.rs
 
 <span class="theme-orange"># Inspect the XDG cache</span>
 <span class="theme-blue">ig</span> status .
