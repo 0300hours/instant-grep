@@ -1,10 +1,10 @@
 [package]
 name = "instant-grep"
-version = "2.5.0"
+version = "2.5.1"
 edition = "2024"
 description = "Trigram-indexed ripgrep alternative for AI agents — sub-ms regex code search in Rust with token-compressed git/grep/cat output"
 license = "MIT"
-repository = "https://github.com/MakFly/instant-grep"
+repository = "https://github.com/0300hours/instant-grep"
 homepage = "https://instant-grep.pulseview.app"
 documentation = "https://instant-grep.pulseview.app/docs/getting-started"
 keywords = ["ripgrep", "regex", "code-search", "ai-agent", "trigram"]

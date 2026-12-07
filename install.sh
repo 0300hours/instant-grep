@@ -12,9 +12,9 @@ set -euo pipefail
 # ~/.local/share/ig/bin/ig-rust. This script migrates those automatically
 # by removing the stale backend dir + any stray ig-rust binaries.
 #
-# Usage: curl -fsSL https://raw.githubusercontent.com/MakFly/instant-grep/main/install.sh | bash
+# Usage: curl -fsSL https://raw.githubusercontent.com/0300hours/instant-grep/main/install.sh | bash
 
-REPO="MakFly/instant-grep"
+REPO="0300hours/instant-grep"
 
 # When running under sudo, resolve the real user's home directory via getent.
 if [ -n "${SUDO_USER:-}" ]; then

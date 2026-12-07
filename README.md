@@ -15,9 +15,9 @@ Drop-in replacement for `grep`, `cat`, `ls`, `find`, `git status/log/diff` — b
 </p>
 
 <p align="center">
-  <a href="https://github.com/MakFly/instant-grep/actions/workflows/ci.yml"><img src="https://github.com/MakFly/instant-grep/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://github.com/MakFly/instant-grep/releases/latest"><img src="https://img.shields.io/github/v/release/MakFly/instant-grep" alt="Release"></a>
-  <a href="https://github.com/MakFly/instant-grep/blob/main/LICENSE"><img src="https://img.shields.io/github/license/MakFly/instant-grep" alt="License"></a>
+  <a href="https://github.com/0300hours/instant-grep/actions/workflows/ci.yml"><img src="https://github.com/0300hours/instant-grep/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/0300hours/instant-grep/releases/latest"><img src="https://img.shields.io/github/v/release/0300hours/instant-grep" alt="Release"></a>
+  <a href="https://github.com/0300hours/instant-grep/blob/main/LICENSE"><img src="https://img.shields.io/github/license/0300hours/instant-grep" alt="License"></a>
   <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-blue" alt="Platform: macOS and Linux">
   <img src="https://img.shields.io/badge/rust-2024-orange" alt="Rust 2024 edition">
 </p>
@@ -181,14 +181,14 @@ Index: yes
 ### One-liner (recommended)
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/MakFly/instant-grep/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/0300hours/instant-grep/main/install.sh | bash
 ```
 
 > Installs the binary and runs `ig setup` to configure all detected AI agents.
 
 ### Download binaries
 
-Since **v1.20.0**, `ig` ships as a single self-contained Rust binary per platform (the pre-v1.20 C shim + backend split has been collapsed — `install.sh` and `ig update` both remove any stale `ig-rust` left over from older installs). Grab the one for your arch from [Releases](https://github.com/MakFly/instant-grep/releases/latest):
+Since **v1.20.0**, `ig` ships as a single self-contained Rust binary per platform (the pre-v1.20 C shim + backend split has been collapsed — `install.sh` and `ig update` both remove any stale `ig-rust` left over from older installs). Grab the one for your arch from [Releases](https://github.com/0300hours/instant-grep/releases/latest):
 
 | Platform                | Binary (→ `~/.local/bin/ig`) |
 | ----------------------- | ----------------------------- |
@@ -202,7 +202,7 @@ Use `install.sh` to download, codesign (stable identifier `dev.makfly.ig` on mac
 ### Build from source
 
 ```bash
-git clone https://github.com/MakFly/instant-grep.git
+git clone https://github.com/0300hours/instant-grep.git
 cd instant-grep
 cargo build --release
 cp target/release/ig ~/.local/bin/

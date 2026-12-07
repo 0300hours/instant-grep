@@ -5,7 +5,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use anyhow::{Context, Result};
 
-const GITHUB_API_URL: &str = "https://api.github.com/repos/MakFly/instant-grep/releases/latest";
+const GITHUB_API_URL: &str = "https://api.github.com/repos/0300hours/instant-grep/releases/latest";
+const GITHUB_RELEASE_DOWNLOADS: &str =
+    "https://github.com/0300hours/instant-grep/releases/download";
 const CHECK_INTERVAL_SECS: u64 = 86400; // 24h
 const CURRENT_VERSION: &str = env!("CARGO_PKG_VERSION");
 
@@ -71,10 +73,7 @@ pub fn run_update() -> Result<()> {
         check_writable(dir)?;
     }
 
-    let url = format!(
-        "https://github.com/MakFly/instant-grep/releases/download/{}/{}",
-        tag, artifact
-    );
+    let url = format!("{GITHUB_RELEASE_DOWNLOADS}/{tag}/{artifact}");
 
     eprint!("  Downloading {}...", artifact);
     io::stderr().flush().ok();
@@ -390,10 +389,7 @@ fn atomic_install(bytes: &[u8], dest: &std::path::Path) -> Result<()> {
 fn verify_checksums(tag: &str, artifacts: &[(&str, &[u8])]) {
     use sha2::{Digest, Sha256};
 
-    let checksum_url = format!(
-        "https://github.com/MakFly/instant-grep/releases/download/{}/checksums.txt",
-        tag
-    );
+    let checksum_url = format!("{GITHUB_RELEASE_DOWNLOADS}/{tag}/checksums.txt");
     let body = match ureq::get(&checksum_url)
         .header("User-Agent", &format!("ig/{}", CURRENT_VERSION))
         .call()
