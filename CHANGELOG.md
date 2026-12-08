@@ -1262,7 +1262,7 @@ On the iautos monorepo: `ig files` drops from 176 KB to 149 B (≈1 180×), `ig 
 
 Categorically-ahead domains (rtk has no persistent index, so these remain structural wins): `--top N` BM25 = **10/10 bytes wins**, `--semantic` = **5/5 bytes wins**.
 
-Full per-domain table + raw CSV in `documentation/public/bench/v1.10.0/`.
+Full per-domain table + raw CSV in the [v1.10.0 benchmark artefacts](https://github.com/0300hours/instant-grep/tree/24869b71c07caaaff63286bd510157ef6d8b4bcc/documentation/public/bench/v1.10.0).
 
 ## [1.9.2] — 2026-04-23
 

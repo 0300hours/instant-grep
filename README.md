@@ -161,7 +161,7 @@ Index: yes
 
 `rg` spends ~17–27 ms walking the gitignore tree and opening 3 000 candidate files. `ig`'s trigram filter cuts that to ~50–200 candidates *before* any file is touched — `User: 1.5 ms, System: 1.5 ms` average. Match counts identical on every pattern (no false positives, no missed lines). The numbers above were measured against v1.11.0's daemon hot path; with v2.0.0 the on-disk index is mmap'd per-invocation, adding the page-cache cold-start delta on the first query and matching daemon-hot-path numbers on subsequent queries within the same shell session.
 
-> Every number on this page is measured with `wc -c` / `hyperfine` on real commands, on real projects (1,609-file Laravel app, 3,084-file monorepo, 347K-file iautos SaaS). See the [v1.10.0 benchmark artefacts](documentation/public/bench/v1.10.0/) for the older CSV + per-domain tables.
+> Every number on this page is measured with `wc -c` / `hyperfine` on real commands, on real projects (1,609-file Laravel app, 3,084-file monorepo, 347K-file iautos SaaS). See the [v1.10.0 benchmark artefacts](https://github.com/0300hours/instant-grep/tree/24869b71c07caaaff63286bd510157ef6d8b4bcc/documentation/public/bench/v1.10.0) for the older CSV + per-domain tables.
 
 ## Two-level optimisation
 
@@ -665,7 +665,7 @@ Since v1.7.0, ig is a **complete standalone solution** for AI agent token optimi
 
 ### ig vs rtk — benchmark (v2.4.0)
 
-**21 cases across 6 categories**, run on the instant-grep codebase (~90 Rust source files). ig v2.4.0 vs rtk 0.42.2, Linux x86_64, ripgrep 15.1.0. Full raw data in `documentation/public/bench/v2.3.0/`.
+**21 cases across 6 categories**, run on the instant-grep codebase (~90 Rust source files). ig v2.4.0 vs rtk 0.42.2, Linux x86_64, ripgrep 15.1.0. Full raw data in the [v2.3.0 benchmark artefacts](https://github.com/0300hours/instant-grep/tree/24869b71c07caaaff63286bd510157ef6d8b4bcc/documentation/public/bench/v2.3.0).
 
 | Headline | ig 2.4.0 | rtk 0.42.2 |
 |---|---:|---:|
@@ -722,7 +722,7 @@ ig: 141 TOML rules + 40 dedicated structured parsers. RTK: "100+" claimed, 63 do
 | Bytes wins | **57 / 115** | 54 / 115 |
 | Time wins | **80 / 115** | 27 / 115 |
 
-Full raw data: `documentation/public/bench/v1.10.0/`.
+See the [v1.10.0 benchmark artefacts](https://github.com/0300hours/instant-grep/tree/24869b71c07caaaff63286bd510157ef6d8b4bcc/documentation/public/bench/v1.10.0) for the full raw data.
 </details>
 
 ### ig v1.4.0 vs ripgrep
