@@ -417,6 +417,50 @@ ig files .                        # list all files (respects .gitignore)
 ig files --compact                # tree-compressed listing (÷300 vs raw)
 ```
 
+#### Syntax-aware navigation
+
+Use `--syntax` on a single source file to extract declarations, signatures,
+and enclosing definitions with Tree-sitter. It detects Python (`.py`, `.pyi`),
+Rust (`.rs`), TypeScript (`.ts`, `.mts`, `.cts`, and declaration files),
+TSX (`.tsx`), JavaScript and JSX (`.js`, `.jsx`, `.mjs`, `.cjs`), and
+Go (`.go`) from the file extension.
+
+```bash
+ig symbols src/lib.rs --syntax --json
+ig read src/App.jsx -s --syntax
+ig context cmd/main.go 42 --syntax
+```
+
+Symbol JSON adds the declaration name, its one-based UTF-8 byte columns
+with an exclusive end, and the inclusive definition line range. Context
+returns the smallest enclosing definition when it finds one.
+
+Rust syntax covers functions, methods, traits, named types, and modules.
+JavaScript and JSX syntax cover functions, classes, methods, and directly
+assigned function components. TypeScript and TSX also cover interfaces,
+type aliases, enums, and namespaces. Go syntax covers functions, receiver
+methods, named types, and interface methods.
+
+##### Test syntax navigation
+
+Run the focused suite natively on Linux or macOS. The tests create temporary
+projects and use the compiled `ig` binary.
+
+```sh
+cargo test --locked --bin ig syntax::
+cargo test --locked --test python_syntax --test rust_syntax --test typescript_syntax \
+  --test javascript_syntax --test go_syntax --test syntax_watch
+```
+
+On Windows, start Docker with Linux containers and run this in PowerShell 7.
+The runner mounts the checkout read-only and caches Rust dependencies and
+build output in Docker volumes. Use `-Full` to run the whole Rust suite.
+
+```powershell
+pwsh -NoProfile -File ./scripts/test-python.ps1
+pwsh -NoProfile -File ./scripts/test-python.ps1 -Full
+```
+
 ### Git proxy
 
 ```bash
@@ -584,6 +628,21 @@ time for existing files. Use `ig index --changed` for known edits that preserve
 both values. Small batches update the overlay. An initial build, recovery, or
 compaction can scan the full project. Add `--json` for the same refresh report
 as `ig index --changed`.
+
+#### Cache syntax for a directory
+
+```bash
+ig watch . --syntax-cache              # warm the cache and keep it current
+ig watch ./src --once --syntax-cache   # refresh ./src and exit
+```
+
+The watcher stores extracted ranges for supported files in the project cache
+and updates them as files change. It removes entries for files deleted or
+excluded from the watched scope. Each `--syntax` command checks the file's
+current bytes and grammar revision before reusing cached ranges and parses
+the file directly on a cache miss.
+With `--once --json`, the refresh report includes a `syntax` object with
+`updated`, `removed`, and `skipped` counts.
 
 ### Update management
 

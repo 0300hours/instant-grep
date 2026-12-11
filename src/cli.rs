@@ -140,9 +140,13 @@ pub enum Commands {
         #[arg(default_value = ".")]
         directory: std::path::PathBuf,
 
-        /// Check the directory once and exit after the index refresh completes
+        /// Check the directory once and exit after the requested refreshes complete
         #[arg(long)]
         once: bool,
+
+        /// Warm and refresh cached syntax for supported files in this directory
+        #[arg(long)]
+        syntax_cache: bool,
     },
 
     /// Show index statistics
@@ -163,8 +167,12 @@ pub enum Commands {
 
     /// Extract symbol definitions (functions, classes, structs...)
     Symbols {
-        /// Directory to scan (default: current dir)
+        /// File or directory to scan (default: current dir)
         path: Option<String>,
+
+        /// Use syntax-aware declarations for a single supported source file
+        #[arg(long, requires = "path")]
+        syntax: bool,
     },
 
     /// Show the full code block containing a specific line
@@ -173,6 +181,10 @@ pub enum Commands {
         file: String,
         /// Line number to show context for
         line: usize,
+
+        /// Use syntax-aware context for a supported source file
+        #[arg(long)]
+        syntax: bool,
     },
 
     /// Read a file with optional signatures-only mode
@@ -183,6 +195,10 @@ pub enum Commands {
         /// Show only imports and symbol signatures
         #[arg(short = 's', long)]
         signatures: bool,
+
+        /// Use syntax-aware signatures for a supported source file (requires -s)
+        #[arg(long, requires = "signatures", conflicts_with_all = ["aggressive", "budget", "delta", "plain"])]
+        syntax: bool,
 
         /// Aggressive compression (strip comments, function bodies, string literals)
         #[arg(short = 'a', long)]

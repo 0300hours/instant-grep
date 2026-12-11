@@ -399,14 +399,9 @@ impl Printer {
     pub fn print_symbols(&mut self, symbols: &[SymbolMatch]) {
         for sym in symbols {
             if self.json_mode {
-                let _ = writeln!(
-                    self.stdout,
-                    "{{\"file\":\"{}\",\"line\":{},\"kind\":\"{}\",\"symbol\":\"{}\"}}",
-                    escape_json(&sym.file),
-                    sym.line,
-                    sym.kind,
-                    escape_json(&sym.signature),
-                );
+                if let Ok(record) = serde_json::to_string(sym) {
+                    let _ = writeln!(self.stdout, "{record}");
+                }
             } else {
                 self.print_file_path(&sym.file);
                 let _ = self

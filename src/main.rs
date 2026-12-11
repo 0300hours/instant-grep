@@ -29,6 +29,7 @@ mod semantic;
 mod setup;
 mod smart;
 mod symbols;
+mod syntax;
 mod tee;
 mod telemetry;
 mod tracking;
@@ -226,13 +227,27 @@ fn main() -> Result<()> {
             }
         }
 
-        Some(Commands::Watch { directory, once }) => {
+        Some(Commands::Watch {
+            directory,
+            once,
+            syntax_cache,
+        }) => {
             let options = IndexOptions {
                 use_default_excludes: !no_default_excludes,
                 max_file_size: max_file_size.unwrap_or(DEFAULT_MAX_FILE_SIZE),
             };
-            if let Some(report) = watch::run(&directory, options, once)? {
-                print_refresh_report(&report, json)?;
+            if let Some(report) = watch::run(&directory, options, once, syntax_cache)? {
+                if json {
+                    println!("{}", serde_json::to_string(&report)?);
+                } else {
+                    print_refresh_report(&report.index, false)?;
+                    if let Some(syntax) = report.syntax {
+                        eprintln!(
+                            "Refreshed syntax cache ({} updated, {} removed, {} skipped)",
+                            syntax.updated, syntax.removed, syntax.skipped
+                        );
+                    }
+                }
             }
         }
 
@@ -316,7 +331,7 @@ fn main() -> Result<()> {
             tracking::log_usage(command);
         }
 
-        Some(Commands::Symbols { path }) => {
+        Some(Commands::Symbols { path, syntax }) => {
             let root = resolve_root(path.as_deref());
             let scope = path.as_deref().map(std::path::Path::new).and_then(|p| {
                 // Resolve to absolute path for scope filtering
@@ -327,36 +342,57 @@ fn main() -> Result<()> {
                 }
             });
             let max_size = max_file_size.unwrap_or(DEFAULT_MAX_FILE_SIZE);
-            let use_excludes = !no_default_excludes;
-            let syms = symbols::extract_symbols(
-                &root,
-                scope.as_deref(),
-                use_excludes,
-                max_size,
-                file_type.as_deref(),
-                glob.as_deref(),
-            )?;
-            let use_color = util::use_color(json);
-            let mut printer = Printer::new(use_color, json);
-            printer.print_symbols(&syms);
-
-            let command = match path.as_deref() {
-                Some(target) => format!("ig symbols {}", target),
-                None => "ig symbols".to_string(),
+            let parsed = if syntax {
+                let file = scope
+                    .as_deref()
+                    .filter(|file| file.is_file())
+                    .context("--syntax requires a file for ig symbols")?;
+                let requested = path.as_deref().map(std::path::Path::new).unwrap_or(file);
+                syntax::commands::Source::load(requested, max_size).map(|source| {
+                    let relative = file.strip_prefix(&root).unwrap_or(file);
+                    (
+                        source.symbols(relative),
+                        format!("ig symbols {}", relative.display()),
+                    )
+                })
+            } else {
+                None
             };
+            let (syms, command) = if let Some(parsed) = parsed {
+                parsed
+            } else {
+                let syms = symbols::extract_symbols(
+                    &root,
+                    scope.as_deref(),
+                    !no_default_excludes,
+                    max_size,
+                    file_type.as_deref(),
+                    glob.as_deref(),
+                )?;
+                let command = match path.as_deref() {
+                    Some(target) => format!("ig symbols {}", target),
+                    None => "ig symbols".to_string(),
+                };
+                (syms, command)
+            };
+            let mut printer = Printer::new(util::use_color(json), json);
+            printer.print_symbols(&syms);
             tracking::log_usage(command);
         }
 
-        Some(Commands::Context { file, line }) => {
+        Some(Commands::Context { file, line, syntax }) => {
             let path = std::path::Path::new(&file);
-            let block = {
-                let root =
-                    find_root(&std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
-                if let Some((_, fd)) = index::filedata::FileDataIndex::load_for_file(&root, path) {
-                    context::extract_block_cached(path, line, &fd)?
-                } else {
-                    context::extract_block(path, line)?
-                }
+            let source = syntax
+                .then_some(max_file_size.unwrap_or(DEFAULT_MAX_FILE_SIZE))
+                .and_then(|limit| syntax::commands::Source::load(path, limit));
+            let block = if let Some(source) = source {
+                source.context(path, line)?
+            } else if let Some(filedata) =
+                (!syntax).then(|| current_project_filedata(path)).flatten()
+            {
+                context::extract_block_cached(path, line, &filedata)?
+            } else {
+                context::extract_block(path, line)?
             };
             let use_color = util::use_color(json);
             let mut printer = Printer::new(use_color, json);
@@ -367,6 +403,7 @@ fn main() -> Result<()> {
         Some(Commands::Read {
             file,
             signatures,
+            syntax,
             aggressive,
             budget,
             relevant,
@@ -421,17 +458,16 @@ fn main() -> Result<()> {
                     read::FilterLevel::Full
                 };
 
-                // Try cached signatures when in Signatures mode
-                let mut result = if level == read::FilterLevel::Signatures {
-                    let root =
-                        find_root(&std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
-                    if let Some((_, fd)) =
-                        index::filedata::FileDataIndex::load_for_file(&root, path)
-                    {
-                        read::read_signatures_cached(path, &fd)?
-                    } else {
-                        read::read_file_filtered(path, level)?
-                    }
+                let source = syntax
+                    .then_some(max_file_size.unwrap_or(DEFAULT_MAX_FILE_SIZE))
+                    .and_then(|limit| syntax::commands::Source::load(path, limit));
+                let mut result = if let Some(source) = source {
+                    source.signatures(path)
+                } else if let Some(filedata) = (!syntax && level == read::FilterLevel::Signatures)
+                    .then(|| current_project_filedata(path))
+                    .flatten()
+                {
+                    read::read_signatures_cached(path, &filedata)?
                 } else {
                     read::read_file_filtered(path, level)?
                 };
@@ -1558,6 +1594,11 @@ fn print_refresh_report(report: &index::refresh::RefreshReport, json: bool) -> R
         );
     }
     Ok(())
+}
+
+fn current_project_filedata(path: &Path) -> Option<index::filedata::FileData> {
+    let root = find_root(&std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")));
+    index::filedata::FileDataIndex::load_for_file(&root, path).map(|(_, filedata)| filedata)
 }
 
 /// Spawn a detached `ig index <root>` so the current search can return

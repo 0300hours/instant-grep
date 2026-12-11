@@ -32,13 +32,14 @@ pub(crate) struct RefreshReport {
     pub removed: usize,
 }
 
-pub(super) enum Selection<'a> {
+#[derive(Clone, Copy)]
+pub(crate) enum Selection<'a> {
     Paths(&'a AHashSet<PathBuf>),
     Directory(&'a Path, &'a AHashSet<PathBuf>),
 }
 
 impl Selection<'_> {
-    fn walk(&self, root: &Path) -> IndexWalk {
+    pub(crate) fn walk(&self, root: &Path) -> IndexWalk {
         match self {
             Self::Paths(paths) => IndexWalk::Paths(
                 paths
@@ -54,7 +55,7 @@ impl Selection<'_> {
         }
     }
 
-    fn contains(&self, path: &Path) -> bool {
+    pub(crate) fn contains(&self, path: &Path) -> bool {
         match self {
             Self::Paths(paths) => path.ancestors().any(|ancestor| paths.contains(ancestor)),
             Self::Directory(dir, _) => path.starts_with(dir),
@@ -90,18 +91,16 @@ pub(crate) fn refresh_paths(
     } else {
         Selection::Paths(&paths)
     };
-    run(&root, options, selection)
+    refresh_selection(&root, options, selection)
 }
 
 /// Watch events arrive as absolute paths below the canonical watch directory.
-pub(crate) fn refresh_watch(
-    root: &Path,
-    dir: &Path,
-    options: IndexOptions,
-    paths: &AHashSet<PathBuf>,
+pub(crate) fn watch_selection<'a>(
+    dir: &'a Path,
+    paths: &'a AHashSet<PathBuf>,
     reconcile: bool,
-) -> Result<RefreshReport> {
-    let selection = if reconcile
+) -> Selection<'a> {
+    if reconcile
         || paths
             .iter()
             .any(|path| is_ignore_file(path) || path.is_dir())
@@ -109,11 +108,14 @@ pub(crate) fn refresh_watch(
         Selection::Directory(dir, paths)
     } else {
         Selection::Paths(paths)
-    };
-    run(root, options, selection)
+    }
 }
 
-fn run(root: &Path, options: IndexOptions, selection: Selection<'_>) -> Result<RefreshReport> {
+pub(crate) fn refresh_selection(
+    root: &Path,
+    options: IndexOptions,
+    selection: Selection<'_>,
+) -> Result<RefreshReport> {
     let index_dir = ig_dir(root);
     let _lock = IndexLock::acquire(&index_dir)?;
     let (_, report) = under_lock(root, &index_dir, options, selection, false)?;
