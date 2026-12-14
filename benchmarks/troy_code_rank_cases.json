@@ -1,0 +1,323 @@
+{
+  "repo": "sybrew/troy",
+  "commit": "d240baed30e88940e5efe1a90c393b5dfa2d8b9d",
+  "scope": "src",
+  "language": "php",
+  "file_type": "php",
+  "cases": [
+    {
+      "query": "get_repo_url",
+      "group": "unique",
+      "intent": "Find how the server derives its bare repository URL.",
+      "file": "src/troy-server/includes/classes/api/server.class.php",
+      "qualified_name": "Troy\\Server\\API\\Server::get_repo_url",
+      "name_line": 79,
+      "definition_range": {"start_line": 79, "end_line": 86},
+      "alternatives": []
+    },
+    {
+      "query": "get_full_repo_url",
+      "group": "unique",
+      "intent": "Find the fully qualified repository URL accessor.",
+      "file": "src/troy-server/includes/classes/api/server.class.php",
+      "qualified_name": "Troy\\Server\\API\\Server::get_full_repo_url",
+      "name_line": 96,
+      "definition_range": {"start_line": 96, "end_line": 101},
+      "alternatives": []
+    },
+    {
+      "query": "get_site_slug",
+      "group": "unique",
+      "intent": "Find the source of the slug used for Composer vendor names.",
+      "file": "src/troy-server/includes/classes/api/server.class.php",
+      "qualified_name": "Troy\\Server\\API\\Server::get_site_slug",
+      "name_line": 114,
+      "definition_range": {"start_line": 114, "end_line": 119},
+      "alternatives": []
+    },
+    {
+      "query": "get_composer_vendor",
+      "group": "unique",
+      "intent": "Locate the accessor for the stored Composer vendor setting.",
+      "file": "src/troy-server/includes/classes/api/server.class.php",
+      "qualified_name": "Troy\\Server\\API\\Server::get_composer_vendor",
+      "name_line": 130,
+      "definition_range": {"start_line": 130, "end_line": 132},
+      "alternatives": []
+    },
+    {
+      "query": "Composer",
+      "group": "unique",
+      "intent": "Find the endpoint that serves the Composer repository index.",
+      "file": "src/troy-server/includes/classes/endpoints/composer/composer.class.php",
+      "qualified_name": "Troy\\Server\\Endpoints\\Composer\\Composer",
+      "name_line": 56,
+      "definition_range": {"start_line": 56, "end_line": 93},
+      "alternatives": []
+    },
+    {
+      "query": "Tags",
+      "group": "unique",
+      "intent": "Find the endpoint that returns plugin tags.",
+      "file": "src/troy-server/includes/classes/endpoints/plugins/tags.class.php",
+      "qualified_name": "Troy\\Server\\Endpoints\\Plugins\\Tags",
+      "name_line": 48,
+      "definition_range": {"start_line": 48, "end_line": 141},
+      "alternatives": []
+    },
+    {
+      "query": "Updates",
+      "group": "unique",
+      "intent": "Find the endpoint that checks plugin updates.",
+      "file": "src/troy-server/includes/classes/endpoints/plugins/updates.class.php",
+      "qualified_name": "Troy\\Server\\Endpoints\\Plugins\\Updates",
+      "name_line": 49,
+      "definition_range": {"start_line": 49, "end_line": 295},
+      "alternatives": []
+    },
+    {
+      "query": "GitHub",
+      "group": "unique",
+      "intent": "Find the GitHub plugin repository integration.",
+      "file": "src/troy-server/includes/classes/integrations/plugins/repos/github.class.php",
+      "qualified_name": "Troy\\Server\\Integrations\\Plugins\\Repos\\GitHub",
+      "name_line": 50,
+      "definition_range": {"start_line": 50, "end_line": 283},
+      "alternatives": []
+    },
+    {
+      "query": "update_tags",
+      "group": "unique",
+      "intent": "Find where the integration store persists updated tags.",
+      "file": "src/troy-server/includes/classes/integrations/plugins/store.class.php",
+      "qualified_name": "Troy\\Server\\Integrations\\Plugins\\Store::update_tags",
+      "name_line": 204,
+      "definition_range": {"start_line": 204, "end_line": 229},
+      "alternatives": []
+    },
+    {
+      "query": "get_plugin_zip_file_path",
+      "group": "unique",
+      "intent": "Find how a stored plugin ZIP path is built.",
+      "file": "src/troy-server/includes/classes/plugins/files.class.php",
+      "qualified_name": "Troy\\Server\\Plugins\\Files::get_plugin_zip_file_path",
+      "name_line": 103,
+      "definition_range": {"start_line": 103, "end_line": 112},
+      "alternatives": []
+    },
+    {
+      "query": "get_plugin_zip_url_by_slug",
+      "group": "unique",
+      "intent": "Find how a public plugin ZIP URL is built from a slug.",
+      "file": "src/troy-server/includes/classes/plugins/files.class.php",
+      "qualified_name": "Troy\\Server\\Plugins\\Files::get_plugin_zip_url_by_slug",
+      "name_line": 240,
+      "definition_range": {"start_line": 240, "end_line": 248},
+      "alternatives": []
+    },
+    {
+      "query": "download_url",
+      "group": "unique",
+      "intent": "Find the ZIP uploader method that downloads a URL.",
+      "file": "src/troy-server/includes/classes/plugins/zip-uploader.class.php",
+      "qualified_name": "Troy\\Server\\Plugins\\Zip_Uploader::download_url",
+      "name_line": 704,
+      "definition_range": {"start_line": 704, "end_line": 833},
+      "alternatives": []
+    },
+    {
+      "query": "Logs",
+      "group": "unique",
+      "intent": "Find the settings class for the logs screen.",
+      "file": "src/troy-server/includes/classes/settings/logs.class.php",
+      "qualified_name": "Troy\\Server\\Settings\\Logs",
+      "name_line": 48,
+      "definition_range": {"start_line": 48, "end_line": 262},
+      "alternatives": []
+    },
+    {
+      "query": "Setup",
+      "group": "unique",
+      "intent": "Find the settings class for setup.",
+      "file": "src/troy-server/includes/classes/settings/setup.class.php",
+      "qualified_name": "Troy\\Server\\Settings\\Setup",
+      "name_line": 48,
+      "definition_range": {"start_line": 48, "end_line": 75},
+      "alternatives": []
+    },
+    {
+      "query": "upgrade",
+      "group": "unique",
+      "intent": "Find the standalone upgrade function.",
+      "file": "src/troy-server/includes/upgrade.php",
+      "qualified_name": "Troy\\Server\\Upgrade\\upgrade",
+      "name_line": 54,
+      "definition_range": {"start_line": 54, "end_line": 90},
+      "alternatives": []
+    },
+    {
+      "query": "get_initial_db_schema_queries",
+      "group": "unique",
+      "intent": "Find the function that returns the initial database queries.",
+      "file": "src/troy-server/includes/upgrade.php",
+      "qualified_name": "Troy\\Server\\Upgrade\\get_initial_db_schema_queries",
+      "name_line": 577,
+      "definition_range": {"start_line": 577, "end_line": 1078},
+      "alternatives": []
+    },
+    {
+      "query": "Info",
+      "group": "ambiguous",
+      "intent": "Find the plugin information endpoint class.",
+      "file": "src/troy-server/includes/classes/endpoints/plugins/info.class.php",
+      "qualified_name": "Troy\\Server\\Endpoints\\Plugins\\Info",
+      "name_line": 48,
+      "definition_range": {"start_line": 48, "end_line": 507},
+      "alternatives": [
+        {
+          "file": "src/troy-server/includes/classes/api/info.class.php",
+          "qualified_name": "Troy\\Server\\API\\Info",
+          "name_line": 40,
+          "definition_range": {"start_line": 40, "end_line": 904}
+        }
+      ]
+    },
+    {
+      "query": "Package",
+      "group": "ambiguous",
+      "intent": "Find the Composer package endpoint class.",
+      "file": "src/troy-server/includes/classes/endpoints/composer/package.class.php",
+      "qualified_name": "Troy\\Server\\Endpoints\\Composer\\Package",
+      "name_line": 56,
+      "definition_range": {"start_line": 56, "end_line": 188},
+      "alternatives": [
+        {
+          "file": "src/troy-server/includes/classes/api/package.class.php",
+          "qualified_name": "Troy\\Server\\API\\Package",
+          "name_line": 40,
+          "definition_range": {"start_line": 40, "end_line": 98}
+        }
+      ]
+    },
+    {
+      "query": "Plugin",
+      "group": "ambiguous",
+      "intent": "Find the Composer plugin endpoint class.",
+      "file": "src/troy-server/includes/classes/endpoints/composer/plugin.class.php",
+      "qualified_name": "Troy\\Server\\Endpoints\\Composer\\Plugin",
+      "name_line": 56,
+      "definition_range": {"start_line": 56, "end_line": 190},
+      "alternatives": [
+        {
+          "file": "src/troy-server/includes/classes/api/plugin.class.php",
+          "qualified_name": "Troy\\Server\\API\\Plugin",
+          "name_line": 40,
+          "definition_range": {"start_line": 40, "end_line": 98}
+        }
+      ]
+    },
+    {
+      "query": "Cron",
+      "group": "ambiguous",
+      "intent": "Find the cron class for plugin integrations.",
+      "file": "src/troy-server/includes/classes/integrations/plugins/cron.class.php",
+      "qualified_name": "Troy\\Server\\Integrations\\Plugins\\Cron",
+      "name_line": 47,
+      "definition_range": {"start_line": 47, "end_line": 478},
+      "alternatives": [
+        {
+          "file": "src/troy-server/includes/classes/cron.class.php",
+          "qualified_name": "Troy\\Server\\Cron",
+          "name_line": 41,
+          "definition_range": {"start_line": 41, "end_line": 135}
+        },
+        {
+          "file": "src/troy-server/includes/classes/stats/cron.class.php",
+          "qualified_name": "Troy\\Server\\Stats\\Cron",
+          "name_line": 42,
+          "definition_range": {"start_line": 42, "end_line": 184}
+        }
+      ]
+    },
+    {
+      "query": "Download",
+      "group": "ambiguous",
+      "intent": "Find the plugin download endpoint class.",
+      "file": "src/troy-server/includes/classes/endpoints/plugins/download.class.php",
+      "qualified_name": "Troy\\Server\\Endpoints\\Plugins\\Download",
+      "name_line": 49,
+      "definition_range": {"start_line": 49, "end_line": 249},
+      "alternatives": [
+        {
+          "file": "src/troy-server/includes/classes/endpoints/packages/download.class.php",
+          "qualified_name": "Troy\\Server\\Endpoints\\Packages\\Download",
+          "name_line": 49,
+          "definition_range": {"start_line": 49, "end_line": 183}
+        }
+      ]
+    },
+    {
+      "query": "Stats",
+      "group": "ambiguous",
+      "intent": "Find the settings class for the statistics screen.",
+      "file": "src/troy-server/includes/classes/settings/stats.class.php",
+      "qualified_name": "Troy\\Server\\Settings\\Stats",
+      "name_line": 50,
+      "definition_range": {"start_line": 50, "end_line": 1020},
+      "alternatives": [
+        {
+          "file": "src/troy-server/includes/classes/endpoints/plugins/stats.class.php",
+          "qualified_name": "Troy\\Server\\Endpoints\\Plugins\\Stats",
+          "name_line": 48,
+          "definition_range": {"start_line": 48, "end_line": 195}
+        }
+      ]
+    },
+    {
+      "query": "Files",
+      "group": "ambiguous",
+      "intent": "Find the class that manages plugin files.",
+      "file": "src/troy-server/includes/classes/plugins/files.class.php",
+      "qualified_name": "Troy\\Server\\Plugins\\Files",
+      "name_line": 49,
+      "definition_range": {"start_line": 49, "end_line": 283},
+      "alternatives": [
+        {
+          "file": "src/troy-server/includes/classes/packages/files.class.php",
+          "qualified_name": "Troy\\Server\\Packages\\Files",
+          "name_line": 49,
+          "definition_range": {"start_line": 49, "end_line": 156}
+        }
+      ]
+    },
+    {
+      "query": "connect",
+      "group": "ambiguous",
+      "intent": "Find the method that connects the GitHub repository integration.",
+      "file": "src/troy-server/includes/classes/integrations/plugins/repos/github.class.php",
+      "qualified_name": "Troy\\Server\\Integrations\\Plugins\\Repos\\GitHub::connect",
+      "name_line": 76,
+      "definition_range": {"start_line": 76, "end_line": 119},
+      "alternatives": [
+        {
+          "file": "src/troy-server/includes/classes/integrations/plugins/repos/wporg.class.php",
+          "qualified_name": "Troy\\Server\\Integrations\\Plugins\\Repos\\WPOrg::connect",
+          "name_line": 73,
+          "definition_range": {"start_line": 73, "end_line": 98}
+        },
+        {
+          "file": "src/troy-server/includes/classes/integrations/plugins/rest.class.php",
+          "qualified_name": "Troy\\Server\\Integrations\\Plugins\\REST::connect",
+          "name_line": 137,
+          "definition_range": {"start_line": 137, "end_line": 228}
+        },
+        {
+          "file": "src/troy-server/includes/classes/integrations/plugins/store.class.php",
+          "qualified_name": "Troy\\Server\\Integrations\\Plugins\\Store::connect",
+          "name_line": 108,
+          "definition_range": {"start_line": 108, "end_line": 166}
+        }
+      ]
+    }
+  ]
+}

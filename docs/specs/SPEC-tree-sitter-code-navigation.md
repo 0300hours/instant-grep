@@ -1,8 +1,8 @@
 # Tree-sitter code navigation for Python and other major languages
 
 The implementation covers Python, Rust, TypeScript/TSX, JavaScript/JSX,
-and Go single-file navigation and the opt-in watcher cache. The rollout
-plan targets 31 language families. Tree-sitter
+Go, and PHP for single-file navigation, opt-in search ranking, and the
+watcher cache. The rollout plan targets 31 language families. Tree-sitter
 locates named declarations and their exact source ranges so an agent can open
 a function, read a complete signature, and distinguish a declaration from a
 mention in a search result.
@@ -50,7 +50,7 @@ ig context app/loader.py 11 --syntax
 | `ig symbols FILE --syntax` | Emit named declarations in source order. JSON adds the name, name range, and declaration line range. |
 | `ig read FILE -s --syntax` | Emit import statements and declaration headers using their original line numbers. Include complete multiline headers and Python decorators. |
 | `ig context FILE LINE --syntax` | Return the smallest complete named declaration containing the requested line. For a line shared by distinct declarations, use source order as the final tie-breaker. |
-| `ig search -F -w --top N --rank code NAME PATH` | In a later milestone, promote files with a verified exact-name declaration. Attach declaration metadata to the hit that matched the name token. `--top N` counts files. |
+| `ig search -F -w --top N --rank code NAME PATH` | Promote files with a verified exact-name declaration in any supported language. Attach declaration metadata to the hit that matched the name token. Keep all matching lines in the selected files. `--top N` counts files. |
 
 Reuse the existing output fields for each command. A syntax-backed symbol adds
 `name`, `name_range`, and `definition_range` to the JSON record. Use a compact
@@ -225,7 +225,9 @@ regions. [TypeScript grammar bindings](https://docs.rs/tree-sitter-typescript/la
    Revalidate that match against the bytes given to the parser if ranking has
    to reopen the file. Break ties with BM25 and path. Truncate the ranked
    files after promotion. Keep all normal match lines for selected files and
-   add metadata to the exact declaration hit.
+   add metadata to the exact declaration hit. TypeScript function and method
+   hits can carry a `role` of `signature` or `implementation`. Prefer the
+   implementation over overload signatures within the same file.
 4. Test one declaration surrounded by common uses and by comment-only matches.
    Include a case with the true definition below the normal BM25 cutoff, a
    case where the parsing budget runs out, and a same-name case with multiple
@@ -236,7 +238,8 @@ regions. [TypeScript grammar bindings](https://docs.rs/tree-sitter-typescript/la
 
 ## Opt-in project syntax cache
 
-Pass `--syntax-cache` to the existing watcher to warm Python syntax entries.
+Pass `--syntax-cache` to the existing watcher to warm syntax entries for
+Python, Rust, JavaScript/JSX, TypeScript/TSX, Go, and PHP.
 Run it from the project root to warm the cache for the project, or pass a
 subdirectory to limit the work. The flag opts in for that invocation. Use it
 again when restarting the watcher. `--once` warms or reconciles the cache and
@@ -310,10 +313,16 @@ reconciliation cost on a representative project.
   the file they read, so they can reflect a saved edit before indexed search
   has caught up. [Incremental refresh spec](SPEC-incremental-index-refresh.md)
 - **Correctness and latency.** Run `cargo fmt -- --check`,
-  `cargo clippy -- -D warnings`, and `cargo test --locked` on a supported
+  `cargo clippy --locked -- -D warnings`, and `cargo test --locked` on a supported
   build host. Compare normal search and legacy output with v2.5.1 fixtures.
   Record p50 and p95 for direct reads and ranked searches, index build and
   refresh timings, and release binary sizes.
+- **CI and release binaries.** Ubuntu runs the full regression suite. Native
+  macOS also runs the syntax, ranking, and watcher integration suites. Before
+  a release draft is created, each staged Linux and macOS binary runs
+  [the syntax smoke test](../../scripts/smoke-syntax.sh) on its target
+  architecture. It checks one-off symbol extraction across all bundled grammars,
+  cache population and reuse, verified definition metadata, and retained calls.
 - **Agent outcomes.** Rerun matched coding tasks for finding a Python
   declaration, reading a complete signature, and opening an exact context
   block after an edit. Add analogous tasks for each language wave. Use the same

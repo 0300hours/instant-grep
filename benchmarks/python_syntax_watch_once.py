@@ -85,7 +85,7 @@ def benchmark(ig, repo, state, runs, cold_runs):
     _, indexed = watch(ig, repo, envs[False])
     if indexed.get("mode") != "rebuild" or indexed.get("updated", 0) == 0:
         raise RuntimeError(f"Expected a newly built lexical index, got {indexed!r}")
-    (project,) = (baseline / "projects").iterdir()
+    (project,) = (entry for entry in (baseline / "projects").iterdir() if entry.is_dir())
     # Both arms start with the same completed lexical publication and cache layout.
     shutil.copytree(baseline, enabled, symlinks=True)
     syntax_dir = enabled / "projects" / project.name / "syntax"

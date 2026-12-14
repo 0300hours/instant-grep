@@ -1,0 +1,441 @@
+{
+  "repo": "django/django",
+  "commit": "9e7cc2b628fe8fd3895986af9b7fc9525034c1b0",
+  "scope": "django/",
+  "cases": [
+    {
+      "query": "HttpRequest",
+      "group": "unique",
+      "intent": "Find the request object that exposes headers, cookies, and query parameters.",
+      "file": "django/http/request.py",
+      "qualified_name": "HttpRequest",
+      "name_line": 53,
+      "definition_range": {"start_line": 53, "end_line": 465},
+      "alternatives": []
+    },
+    {
+      "query": "StreamingHttpResponse",
+      "group": "unique",
+      "intent": "Inspect how a streaming response handles sync and async iterators.",
+      "file": "django/http/response.py",
+      "qualified_name": "StreamingHttpResponse",
+      "name_line": 438,
+      "definition_range": {"start_line": 438, "end_line": 542},
+      "alternatives": []
+    },
+    {
+      "query": "QuerySet",
+      "group": "unique",
+      "intent": "Find the ORM query collection and its lazy evaluation behavior.",
+      "file": "django/db/models/query.py",
+      "qualified_name": "QuerySet",
+      "name_line": 277,
+      "definition_range": {"start_line": 277, "end_line": 2026},
+      "alternatives": []
+    },
+    {
+      "query": "BaseForm",
+      "group": "unique",
+      "intent": "Trace how bound forms initialize fields and run validation.",
+      "file": "django/forms/forms.py",
+      "qualified_name": "BaseForm",
+      "name_line": 52,
+      "definition_range": {"start_line": 52, "end_line": 429},
+      "alternatives": []
+    },
+    {
+      "query": "ModelBase",
+      "group": "unique",
+      "intent": "Locate the metaclass that attaches fields during model class creation.",
+      "file": "django/db/models/base.py",
+      "qualified_name": "ModelBase",
+      "name_line": 94,
+      "definition_range": {"start_line": 94, "end_line": 438},
+      "alternatives": []
+    },
+    {
+      "query": "MigrationExecutor",
+      "group": "unique",
+      "intent": "Trace how planned migration operations are applied and unapplied.",
+      "file": "django/db/migrations/executor.py",
+      "qualified_name": "MigrationExecutor",
+      "name_line": 10,
+      "definition_range": {"start_line": 10, "end_line": 413},
+      "alternatives": []
+    },
+    {
+      "query": "WSGIHandler",
+      "group": "unique",
+      "intent": "Find where a WSGI environment becomes a Django request.",
+      "file": "django/core/handlers/wsgi.py",
+      "qualified_name": "WSGIHandler",
+      "name_line": 113,
+      "definition_range": {"start_line": 113, "end_line": 144},
+      "alternatives": []
+    },
+    {
+      "query": "TemplateDoesNotExist",
+      "group": "unique",
+      "intent": "Inspect the exception raised when a template lookup fails.",
+      "file": "django/template/exceptions.py",
+      "qualified_name": "TemplateDoesNotExist",
+      "name_line": 9,
+      "definition_range": {"start_line": 9, "end_line": 36},
+      "alternatives": []
+    },
+    {
+      "query": "cached_property",
+      "group": "unique",
+      "intent": "Find the descriptor that stores its first computed value on an instance.",
+      "file": "django/utils/functional.py",
+      "qualified_name": "cached_property",
+      "name_line": 7,
+      "definition_range": {"start_line": 7, "end_line": 48},
+      "alternatives": []
+    },
+    {
+      "query": "get_object_or_404",
+      "group": "unique",
+      "intent": "Find the shortcut that converts a missing queried object into an HTTP 404.",
+      "file": "django/shortcuts.py",
+      "qualified_name": "get_object_or_404",
+      "name_line": 69,
+      "definition_range": {"start_line": 69, "end_line": 94},
+      "alternatives": []
+    },
+    {
+      "query": "get_valid_filename",
+      "group": "unique",
+      "intent": "Find the utility that normalizes a filename before storage.",
+      "file": "django/utils/text.py",
+      "qualified_name": "get_valid_filename",
+      "name_line": 261,
+      "definition_range": {"start_line": 260, "end_line": 274},
+      "alternatives": []
+    },
+    {
+      "query": "get_resolver",
+      "group": "unique",
+      "intent": "Find where Django selects the root URL resolver.",
+      "file": "django/urls/resolvers.py",
+      "qualified_name": "get_resolver",
+      "name_line": 108,
+      "definition_range": {"start_line": 108, "end_line": 111},
+      "alternatives": []
+    },
+    {
+      "query": "make_password",
+      "group": "unique",
+      "intent": "Find how a raw password is encoded with a configured hasher.",
+      "file": "django/contrib/auth/hashers.py",
+      "qualified_name": "make_password",
+      "name_line": 94,
+      "definition_range": {"start_line": 94, "end_line": 113},
+      "alternatives": []
+    },
+    {
+      "query": "parse_duration",
+      "group": "unique",
+      "intent": "Find the parser that converts text durations to timedeltas.",
+      "file": "django/utils/dateparse.py",
+      "qualified_name": "parse_duration",
+      "name_line": 132,
+      "definition_range": {"start_line": 132, "end_line": 154},
+      "alternatives": []
+    },
+    {
+      "query": "as_view",
+      "group": "unique",
+      "intent": "Find where a class-based view is converted to a callable for URL dispatch.",
+      "file": "django/views/generic/base.py",
+      "qualified_name": "View.as_view",
+      "name_line": 81,
+      "definition_range": {"start_line": 80, "end_line": 123},
+      "alternatives": []
+    },
+    {
+      "query": "bulk_create",
+      "group": "unique",
+      "intent": "Inspect object preparation and batching for ORM bulk inserts.",
+      "file": "django/db/models/query.py",
+      "qualified_name": "QuerySet.bulk_create",
+      "name_line": 745,
+      "definition_range": {"start_line": 745, "end_line": 843},
+      "alternatives": []
+    },
+    {
+      "query": "get_form_class",
+      "group": "ambiguous",
+      "intent": "Find where a generic editing view derives a form class from its model and fields.",
+      "file": "django/views/generic/edit.py",
+      "qualified_name": "ModelFormMixin.get_form_class",
+      "name_line": 81,
+      "definition_range": {"start_line": 81, "end_line": 108},
+      "alternatives": [
+        {
+          "file": "django/contrib/auth/views.py",
+          "qualified_name": "LoginView.get_form_class",
+          "name_line": 98,
+          "definition_range": {"start_line": 98, "end_line": 99}
+        },
+        {
+          "file": "django/views/generic/edit.py",
+          "qualified_name": "FormMixin.get_form_class",
+          "name_line": 29,
+          "definition_range": {"start_line": 29, "end_line": 31}
+        }
+      ]
+    },
+    {
+      "query": "validate_unique",
+      "group": "ambiguous",
+      "intent": "Inspect uniqueness validation for an individual model instance.",
+      "file": "django/db/models/base.py",
+      "qualified_name": "Model.validate_unique",
+      "name_line": 1394,
+      "definition_range": {"start_line": 1394, "end_line": 1408},
+      "alternatives": [
+        {
+          "file": "django/forms/models.py",
+          "qualified_name": "BaseModelForm.validate_unique",
+          "name_line": 506,
+          "definition_range": {"start_line": 506, "end_line": 515}
+        },
+        {
+          "file": "django/forms/models.py",
+          "qualified_name": "BaseModelFormSet.validate_unique",
+          "name_line": 803,
+          "definition_range": {"start_line": 803, "end_line": 897}
+        }
+      ]
+    },
+    {
+      "query": "process_request",
+      "group": "ambiguous",
+      "intent": "Find where the locale middleware activates the request language.",
+      "file": "django/middleware/locale.py",
+      "qualified_name": "LocaleMiddleware.process_request",
+      "name_line": 19,
+      "definition_range": {"start_line": 19, "end_line": 36},
+      "alternatives": [
+        {
+          "file": "django/contrib/admin/views/autocomplete.py",
+          "qualified_name": "AutocompleteJsonView.process_request",
+          "name_line": 67,
+          "definition_range": {"start_line": 67, "end_line": 119}
+        },
+        {
+          "file": "django/contrib/auth/middleware.py",
+          "qualified_name": "AuthenticationMiddleware.process_request",
+          "name_line": 30,
+          "definition_range": {"start_line": 30, "end_line": 40}
+        },
+        {
+          "file": "django/contrib/messages/middleware.py",
+          "qualified_name": "MessageMiddleware.process_request",
+          "name_line": 11,
+          "definition_range": {"start_line": 11, "end_line": 12}
+        },
+        {
+          "file": "django/contrib/sessions/middleware.py",
+          "qualified_name": "SessionMiddleware.process_request",
+          "name_line": 18,
+          "definition_range": {"start_line": 18, "end_line": 20}
+        },
+        {
+          "file": "django/contrib/sites/middleware.py",
+          "qualified_name": "CurrentSiteMiddleware.process_request",
+          "name_line": 11,
+          "definition_range": {"start_line": 11, "end_line": 12}
+        },
+        {
+          "file": "django/core/handlers/asgi.py",
+          "qualified_name": "ASGIHandler.handle.process_request",
+          "name_line": 184,
+          "definition_range": {"start_line": 184, "end_line": 192}
+        },
+        {
+          "file": "django/middleware/cache.py",
+          "qualified_name": "FetchFromCacheMiddleware.process_request",
+          "name_line": 151,
+          "definition_range": {"start_line": 151, "end_line": 188}
+        },
+        {
+          "file": "django/middleware/common.py",
+          "qualified_name": "CommonMiddleware.process_request",
+          "name_line": 34,
+          "definition_range": {"start_line": 34, "end_line": 60}
+        },
+        {
+          "file": "django/middleware/csrf.py",
+          "qualified_name": "CsrfViewMiddleware.process_request",
+          "name_line": 401,
+          "definition_range": {"start_line": 401, "end_line": 412}
+        },
+        {
+          "file": "django/middleware/security.py",
+          "qualified_name": "SecurityMiddleware.process_request",
+          "name_line": 21,
+          "definition_range": {"start_line": 21, "end_line": 31}
+        }
+      ]
+    },
+    {
+      "query": "check_password",
+      "group": "ambiguous",
+      "intent": "Find the user model password check that persists an upgraded password hash.",
+      "file": "django/contrib/auth/base_user.py",
+      "qualified_name": "AbstractBaseUser.check_password",
+      "name_line": 100,
+      "definition_range": {"start_line": 100, "end_line": 112},
+      "alternatives": [
+        {
+          "file": "django/contrib/auth/handlers/modwsgi.py",
+          "qualified_name": "check_password",
+          "name_line": 7,
+          "definition_range": {"start_line": 7, "end_line": 26}
+        },
+        {
+          "file": "django/contrib/auth/hashers.py",
+          "qualified_name": "check_password",
+          "name_line": 72,
+          "definition_range": {"start_line": 72, "end_line": 83}
+        },
+        {
+          "file": "django/contrib/auth/models.py",
+          "qualified_name": "AnonymousUser.check_password",
+          "name_line": 569,
+          "definition_range": {"start_line": 569, "end_line": 572}
+        }
+      ]
+    },
+    {
+      "query": "resolve",
+      "group": "ambiguous",
+      "intent": "Find the resolver that traverses included URL patterns during dispatch.",
+      "file": "django/urls/resolvers.py",
+      "qualified_name": "URLResolver.resolve",
+      "name_line": 660,
+      "definition_range": {"start_line": 660, "end_line": 706},
+      "alternatives": [
+        {
+          "file": "django/core/files/storage/memory.py",
+          "qualified_name": "InMemoryDirNode.resolve",
+          "name_line": 93,
+          "definition_range": {"start_line": 93, "end_line": 138}
+        },
+        {
+          "file": "django/template/base.py",
+          "qualified_name": "FilterExpression.resolve",
+          "name_line": 719,
+          "definition_range": {"start_line": 719, "end_line": 754}
+        },
+        {
+          "file": "django/template/base.py",
+          "qualified_name": "Variable.resolve",
+          "name_line": 850,
+          "definition_range": {"start_line": 850, "end_line": 866}
+        },
+        {
+          "file": "django/template/defaultfilters.py",
+          "qualified_name": "_property_resolver.resolve",
+          "name_line": 560,
+          "definition_range": {"start_line": 560, "end_line": 566}
+        },
+        {
+          "file": "django/urls/base.py",
+          "qualified_name": "resolve",
+          "name_line": 22,
+          "definition_range": {"start_line": 22, "end_line": 25}
+        },
+        {
+          "file": "django/urls/resolvers.py",
+          "qualified_name": "URLPattern.resolve",
+          "name_line": 461,
+          "definition_range": {"start_line": 461, "end_line": 475}
+        }
+      ]
+    },
+    {
+      "query": "default",
+      "group": "ambiguous",
+      "intent": "Find how Django encodes dates and decimals in JSON.",
+      "file": "django/core/serializers/json.py",
+      "qualified_name": "DjangoJSONEncoder.default",
+      "name_line": 91,
+      "definition_range": {"start_line": 91, "end_line": 114},
+      "alternatives": [
+        {
+          "file": "django/contrib/messages/storage/cookie.py",
+          "qualified_name": "MessageEncoder.default",
+          "name_line": 18,
+          "definition_range": {"start_line": 18, "end_line": 26}
+        },
+        {
+          "file": "django/template/defaultfilters.py",
+          "qualified_name": "default",
+          "name_line": 836,
+          "definition_range": {"start_line": 835, "end_line": 838}
+        }
+      ]
+    },
+    {
+      "query": "get_connection_params",
+      "group": "ambiguous",
+      "intent": "Trace how the PostgreSQL backend converts database settings to connection arguments.",
+      "file": "django/db/backends/postgresql/base.py",
+      "qualified_name": "DatabaseWrapper.get_connection_params",
+      "name_line": 237,
+      "definition_range": {"start_line": 237, "end_line": 302},
+      "alternatives": [
+        {
+          "file": "django/db/backends/base/base.py",
+          "qualified_name": "BaseDatabaseWrapper.get_connection_params",
+          "name_line": 208,
+          "definition_range": {"start_line": 208, "end_line": 213}
+        },
+        {
+          "file": "django/db/backends/mysql/base.py",
+          "qualified_name": "DatabaseWrapper.get_connection_params",
+          "name_line": 215,
+          "definition_range": {"start_line": 215, "end_line": 252}
+        },
+        {
+          "file": "django/db/backends/oracle/base.py",
+          "qualified_name": "DatabaseWrapper.get_connection_params",
+          "name_line": 288,
+          "definition_range": {"start_line": 288, "end_line": 297}
+        },
+        {
+          "file": "django/db/backends/sqlite3/base.py",
+          "qualified_name": "DatabaseWrapper.get_connection_params",
+          "name_line": 155,
+          "definition_range": {"start_line": 155, "end_line": 199}
+        }
+      ]
+    },
+    {
+      "query": "render_to_response",
+      "group": "ambiguous",
+      "intent": "Find the method that sends the translation catalog as JSON.",
+      "file": "django/views/i18n.py",
+      "qualified_name": "JSONCatalog.render_to_response",
+      "name_line": 250,
+      "definition_range": {"start_line": 250, "end_line": 251},
+      "alternatives": [
+        {
+          "file": "django/views/generic/base.py",
+          "qualified_name": "TemplateResponseMixin.render_to_response",
+          "name_line": 190,
+          "definition_range": {"start_line": 190, "end_line": 204}
+        },
+        {
+          "file": "django/views/i18n.py",
+          "qualified_name": "JavaScriptCatalog.render_to_response",
+          "name_line": 212,
+          "definition_range": {"start_line": 212, "end_line": 229}
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,305 @@
+{
+  "repo": "spf13/cobra",
+  "commit": "40b5bc1437a564fc795d388b23835e84f54cd1d1",
+  "scope": ".",
+  "language": "go",
+  "file_type": "go",
+  "cases": [
+    {
+      "query": "Command",
+      "group": "unique",
+      "intent": "Locate the command struct and its execution hooks.",
+      "file": "command.go",
+      "qualified_name": "Command",
+      "name_line": 54,
+      "definition_range": {"start_line": 54, "end_line": 260},
+      "alternatives": []
+    },
+    {
+      "query": "PositionalArgs",
+      "group": "unique",
+      "intent": "Find the function type accepted by the argument validator.",
+      "file": "args.go",
+      "qualified_name": "PositionalArgs",
+      "name_line": 22,
+      "definition_range": {"start_line": 22, "end_line": 22},
+      "alternatives": []
+    },
+    {
+      "query": "NoArgs",
+      "group": "unique",
+      "intent": "Check how the validator handles unexpected positional arguments.",
+      "file": "args.go",
+      "qualified_name": "NoArgs",
+      "name_line": 42,
+      "definition_range": {"start_line": 42, "end_line": 47},
+      "alternatives": []
+    },
+    {
+      "query": "ExactArgs",
+      "group": "unique",
+      "intent": "Find the validator factory for a fixed argument count.",
+      "file": "args.go",
+      "qualified_name": "ExactArgs",
+      "name_line": 94,
+      "definition_range": {"start_line": 94, "end_line": 101},
+      "alternatives": []
+    },
+    {
+      "query": "Find",
+      "group": "unique",
+      "intent": "Follow how parsed arguments select a subcommand.",
+      "file": "command.go",
+      "qualified_name": "Command.Find",
+      "name_line": 757,
+      "definition_range": {"start_line": 757, "end_line": 779},
+      "alternatives": []
+    },
+    {
+      "query": "SuggestionsFor",
+      "group": "unique",
+      "intent": "Read how a mistyped command produces suggestions.",
+      "file": "command.go",
+      "qualified_name": "Command.SuggestionsFor",
+      "name_line": 863,
+      "definition_range": {"start_line": 863, "end_line": 881},
+      "alternatives": []
+    },
+    {
+      "query": "ExecuteC",
+      "group": "unique",
+      "intent": "Trace command execution and the command returned on error.",
+      "file": "command.go",
+      "qualified_name": "Command.ExecuteC",
+      "name_line": 1084,
+      "definition_range": {"start_line": 1084, "end_line": 1170},
+      "alternatives": []
+    },
+    {
+      "query": "ShellCompDirective",
+      "group": "unique",
+      "intent": "Locate the type that carries shell completion behavior.",
+      "file": "completions.go",
+      "qualified_name": "ShellCompDirective",
+      "name_line": 45,
+      "definition_range": {"start_line": 45, "end_line": 45},
+      "alternatives": []
+    },
+    {
+      "query": "FixedCompletions",
+      "group": "unique",
+      "intent": "Find the factory for a fixed set of completions.",
+      "file": "completions.go",
+      "qualified_name": "FixedCompletions",
+      "name_line": 153,
+      "definition_range": {"start_line": 153, "end_line": 157},
+      "alternatives": []
+    },
+    {
+      "query": "RegisterFlagCompletionFunc",
+      "group": "unique",
+      "intent": "See how Cobra registers and validates a flag completion callback.",
+      "file": "completions.go",
+      "qualified_name": "Command.RegisterFlagCompletionFunc",
+      "name_line": 163,
+      "definition_range": {"start_line": 163, "end_line": 176},
+      "alternatives": []
+    },
+    {
+      "query": "MarkFlagsRequiredTogether",
+      "group": "unique",
+      "intent": "Inspect how Cobra annotates a required-together flag group.",
+      "file": "flag_groups.go",
+      "qualified_name": "Command.MarkFlagsRequiredTogether",
+      "name_line": 33,
+      "definition_range": {"start_line": 33, "end_line": 45},
+      "alternatives": []
+    },
+    {
+      "query": "MarkFlagsOneRequired",
+      "group": "unique",
+      "intent": "Inspect how Cobra annotates a group requiring at least one flag.",
+      "file": "flag_groups.go",
+      "qualified_name": "Command.MarkFlagsOneRequired",
+      "name_line": 49,
+      "definition_range": {"start_line": 49, "end_line": 61},
+      "alternatives": []
+    },
+    {
+      "query": "GenBashCompletionV2",
+      "group": "unique",
+      "intent": "Find the command entry point for Bash V2 completions.",
+      "file": "bash_completionsV2.go",
+      "qualified_name": "Command.GenBashCompletionV2",
+      "name_line": 482,
+      "definition_range": {"start_line": 482, "end_line": 484},
+      "alternatives": []
+    },
+    {
+      "query": "GenPowerShellCompletionWithDesc",
+      "group": "unique",
+      "intent": "Find where PowerShell completions enable descriptions.",
+      "file": "powershell_completions.go",
+      "qualified_name": "Command.GenPowerShellCompletionWithDesc",
+      "name_line": 348,
+      "definition_range": {"start_line": 348, "end_line": 350},
+      "alternatives": []
+    },
+    {
+      "query": "GenManTreeFromOpts",
+      "group": "unique",
+      "intent": "Follow recursive man page generation using explicit options.",
+      "file": "doc/man_docs.go",
+      "qualified_name": "GenManTreeFromOpts",
+      "name_line": 48,
+      "definition_range": {"start_line": 48, "end_line": 80},
+      "alternatives": []
+    },
+    {
+      "query": "GenMarkdownTreeCustom",
+      "group": "unique",
+      "intent": "Follow Markdown documentation generation with custom links.",
+      "file": "doc/md_docs.go",
+      "qualified_name": "GenMarkdownTreeCustom",
+      "name_line": 133,
+      "definition_range": {"start_line": 133, "end_line": 158},
+      "alternatives": []
+    },
+    {
+      "query": "Len",
+      "group": "ambiguous",
+      "intent": "Locate the length method used to sort the core command list.",
+      "file": "command.go",
+      "qualified_name": "commandSorterByName.Len",
+      "name_line": 1322,
+      "definition_range": {"start_line": 1322, "end_line": 1322},
+      "alternatives": [
+        {
+          "file": "doc/util.go",
+          "qualified_name": "byName.Len",
+          "name_line": 50,
+          "definition_range": {"start_line": 50, "end_line": 50}
+        }
+      ]
+    },
+    {
+      "query": "Less",
+      "group": "ambiguous",
+      "intent": "Find the comparison used by documentation ordering.",
+      "file": "doc/util.go",
+      "qualified_name": "byName.Less",
+      "name_line": 52,
+      "definition_range": {"start_line": 52, "end_line": 52},
+      "alternatives": [
+        {
+          "file": "command.go",
+          "qualified_name": "commandSorterByName.Less",
+          "name_line": 1324,
+          "definition_range": {"start_line": 1324, "end_line": 1324}
+        }
+      ]
+    },
+    {
+      "query": "emptyRun",
+      "group": "ambiguous",
+      "intent": "Find the no-op handler used by documentation tests.",
+      "file": "doc/cmd_test.go",
+      "qualified_name": "doc.emptyRun",
+      "name_line": 24,
+      "definition_range": {"start_line": 24, "end_line": 24},
+      "alternatives": [
+        {
+          "file": "command_test.go",
+          "qualified_name": "cobra.emptyRun",
+          "name_line": 30,
+          "definition_range": {"start_line": 30, "end_line": 30}
+        }
+      ]
+    },
+    {
+      "query": "GetSlice",
+      "group": "ambiguous",
+      "intent": "Locate the interface method Cobra uses to detect a multi-value flag.",
+      "file": "completions.go",
+      "qualified_name": "SliceValue.GetSlice",
+      "name_line": 306,
+      "definition_range": {"start_line": 306, "end_line": 306},
+      "alternatives": [
+        {
+          "file": "completions_test.go",
+          "qualified_name": "customMultiString.GetSlice",
+          "name_line": 693,
+          "definition_range": {"start_line": 693, "end_line": 695}
+        }
+      ]
+    },
+    {
+      "query": "MarkFlagRequired",
+      "group": "ambiguous",
+      "intent": "Find the required flag method exposed on a command.",
+      "file": "shell_completions.go",
+      "qualified_name": "Command.MarkFlagRequired",
+      "name_line": 24,
+      "definition_range": {"start_line": 24, "end_line": 26},
+      "alternatives": [
+        {
+          "file": "shell_completions.go",
+          "qualified_name": "MarkFlagRequired",
+          "name_line": 38,
+          "definition_range": {"start_line": 38, "end_line": 40}
+        }
+      ]
+    },
+    {
+      "query": "MarkFlagFilename",
+      "group": "ambiguous",
+      "intent": "Find the flag-set helper that sets a file-extension annotation.",
+      "file": "shell_completions.go",
+      "qualified_name": "MarkFlagFilename",
+      "name_line": 67,
+      "definition_range": {"start_line": 67, "end_line": 69},
+      "alternatives": [
+        {
+          "file": "shell_completions.go",
+          "qualified_name": "Command.MarkFlagFilename",
+          "name_line": 44,
+          "definition_range": {"start_line": 44, "end_line": 46}
+        }
+      ]
+    },
+    {
+      "query": "MarkFlagCustom",
+      "group": "ambiguous",
+      "intent": "Find the command method for a legacy custom completion function.",
+      "file": "shell_completions.go",
+      "qualified_name": "Command.MarkFlagCustom",
+      "name_line": 54,
+      "definition_range": {"start_line": 54, "end_line": 56},
+      "alternatives": [
+        {
+          "file": "shell_completions.go",
+          "qualified_name": "MarkFlagCustom",
+          "name_line": 77,
+          "definition_range": {"start_line": 77, "end_line": 79}
+        }
+      ]
+    },
+    {
+      "query": "MarkFlagDirname",
+      "group": "ambiguous",
+      "intent": "Find the flag-set helper that writes a directory-only annotation.",
+      "file": "shell_completions.go",
+      "qualified_name": "MarkFlagDirname",
+      "name_line": 96,
+      "definition_range": {"start_line": 96, "end_line": 98},
+      "alternatives": [
+        {
+          "file": "shell_completions.go",
+          "qualified_name": "Command.MarkFlagDirname",
+          "name_line": 83,
+          "definition_range": {"start_line": 83, "end_line": 85}
+        }
+      ]
+    }
+  ]
+}

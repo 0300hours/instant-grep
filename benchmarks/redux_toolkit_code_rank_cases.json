@@ -1,0 +1,358 @@
+{
+  "repo": "reduxjs/redux-toolkit",
+  "commit": "ac26766267f663d7d8251008a2e5f8b3166396ff",
+  "scope": "packages/toolkit/src/",
+  "language": "typescript",
+  "cases": [
+    {
+      "query": "configureStore",
+      "group": "unique",
+      "intent": "Trace where the store selects reducers, middleware, and enhancers.",
+      "file": "packages/toolkit/src/configureStore.ts",
+      "qualified_name": "configureStore",
+      "name_line": 116,
+      "definition_range": {"start_line": 116, "end_line": 230},
+      "alternatives": []
+    },
+    {
+      "query": "createReducer",
+      "group": "unique",
+      "intent": "Find how the reducer applies case handlers and Immer updates.",
+      "file": "packages/toolkit/src/createReducer.ts",
+      "qualified_name": "createReducer",
+      "name_line": 140,
+      "definition_range": {"start_line": 140, "end_line": 221},
+      "alternatives": []
+    },
+    {
+      "query": "combineSlices",
+      "group": "unique",
+      "intent": "Find the reducer factory that supports injecting slices after store setup.",
+      "file": "packages/toolkit/src/combineSlices.ts",
+      "qualified_name": "combineSlices",
+      "name_line": 366,
+      "definition_range": {"start_line": 366, "end_line": 435},
+      "alternatives": []
+    },
+    {
+      "query": "AsyncThunk",
+      "group": "unique",
+      "intent": "Inspect the type that exposes the thunk's pending, fulfilled, and rejected action creators.",
+      "file": "packages/toolkit/src/createAsyncThunk.ts",
+      "qualified_name": "AsyncThunk",
+      "name_line": 437,
+      "definition_range": {"start_line": 437, "end_line": 457},
+      "alternatives": []
+    },
+    {
+      "query": "autoBatchEnhancer",
+      "group": "unique",
+      "intent": "Trace when batched actions notify store subscribers.",
+      "file": "packages/toolkit/src/autoBatchEnhancer.ts",
+      "qualified_name": "autoBatchEnhancer",
+      "name_line": 46,
+      "definition_range": {"start_line": 46, "end_line": 128},
+      "alternatives": []
+    },
+    {
+      "query": "createListenerMiddleware",
+      "group": "unique",
+      "intent": "Find where listener middleware builds its registry and dispatch handler.",
+      "file": "packages/toolkit/src/listenerMiddleware/index.ts",
+      "qualified_name": "createListenerMiddleware",
+      "name_line": 330,
+      "definition_range": {"start_line": 330, "end_line": 543},
+      "alternatives": []
+    },
+    {
+      "query": "TaskAbortError",
+      "group": "unique",
+      "intent": "Find the error type used when a listener task is cancelled.",
+      "file": "packages/toolkit/src/listenerMiddleware/exceptions.ts",
+      "qualified_name": "TaskAbortError",
+      "name_line": 14,
+      "definition_range": {"start_line": 14, "end_line": 20},
+      "alternatives": []
+    },
+    {
+      "query": "fetchBaseQuery",
+      "group": "unique",
+      "intent": "Inspect how the default base query builds a fetch request and handles the response.",
+      "file": "packages/toolkit/src/query/fetchBaseQuery.ts",
+      "qualified_name": "fetchBaseQuery",
+      "name_line": 192,
+      "definition_range": {"start_line": 192, "end_line": 375},
+      "alternatives": []
+    },
+    {
+      "query": "defaultSerializeQueryArgs",
+      "group": "unique",
+      "intent": "Find how the default serializer derives cache keys from endpoint arguments.",
+      "file": "packages/toolkit/src/query/defaultSerializeQueryArgs.ts",
+      "qualified_name": "defaultSerializeQueryArgs",
+      "name_line": 9,
+      "definition_range": {"start_line": 9, "end_line": 40},
+      "alternatives": []
+    },
+    {
+      "query": "findInsertIndex",
+      "group": "unique",
+      "intent": "Find the binary search that locates an insertion point in a sorted entity list.",
+      "file": "packages/toolkit/src/entities/sorted_state_adapter.ts",
+      "qualified_name": "findInsertIndex",
+      "name_line": 19,
+      "definition_range": {"start_line": 19, "end_line": 38},
+      "alternatives": []
+    },
+    {
+      "query": "EntityState",
+      "group": "unique",
+      "intent": "Inspect the normalized entity state shape with its ID array and entity lookup table.",
+      "file": "packages/toolkit/src/entities/models.ts",
+      "qualified_name": "EntityState",
+      "name_line": 30,
+      "definition_range": {"start_line": 30, "end_line": 33},
+      "alternatives": []
+    },
+    {
+      "query": "ApiProvider",
+      "group": "unique",
+      "intent": "Find the production React provider that creates a store for an RTK Query API.",
+      "file": "packages/toolkit/src/query/react/ApiProvider.tsx",
+      "qualified_name": "ApiProvider",
+      "name_line": 35,
+      "definition_range": {"start_line": 35, "end_line": 70},
+      "alternatives": []
+    },
+    {
+      "query": "setupApiStore",
+      "group": "unique",
+      "intent": "Find the test helper that wires an API reducer and middleware into a store for rendering.",
+      "file": "packages/toolkit/src/tests/utils/helpers.tsx",
+      "qualified_name": "setupApiStore",
+      "name_line": 133,
+      "definition_range": {"start_line": 133, "end_line": 217},
+      "alternatives": []
+    },
+    {
+      "query": "ParentComponent",
+      "group": "unique",
+      "intent": "Find the component used to exercise cleanup of many query subscriptions in the RTK Query test.",
+      "file": "packages/toolkit/src/query/tests/cleanup.test.tsx",
+      "qualified_name": "ParentComponent",
+      "name_line": 172,
+      "definition_range": {"start_line": 172, "end_line": 178},
+      "alternatives": []
+    },
+    {
+      "query": "LimitOffsetExample",
+      "group": "unique",
+      "intent": "Find the React hooks test component that exercises limit and offset pagination in an infinite query.",
+      "file": "packages/toolkit/src/query/tests/buildHooks.test.tsx",
+      "qualified_name": "LimitOffsetExample",
+      "name_line": 2093,
+      "definition_range": {"start_line": 2093, "end_line": 2178},
+      "alternatives": []
+    },
+    {
+      "query": "Folder",
+      "group": "unique",
+      "intent": "Find the folder view mounted by the optimistic upsert test to render query state.",
+      "file": "packages/toolkit/src/query/tests/optimisticUpserts.test.tsx",
+      "qualified_name": "Folder",
+      "name_line": 494,
+      "definition_range": {"start_line": 494, "end_line": 509},
+      "alternatives": []
+    },
+    {
+      "query": "createDynamicMiddleware",
+      "group": "ambiguous",
+      "intent": "Find the React dynamic middleware factory that adds dispatch hook factories.",
+      "file": "packages/toolkit/src/dynamicMiddleware/react/index.ts",
+      "qualified_name": "createDynamicMiddleware",
+      "name_line": 63,
+      "definition_range": {"start_line": 63, "end_line": 101},
+      "alternatives": [
+        {
+          "file": "packages/toolkit/src/dynamicMiddleware/index.ts",
+          "qualified_name": "createDynamicMiddleware",
+          "name_line": 35,
+          "definition_range": {"start_line": 35, "end_line": 93}
+        }
+      ]
+    },
+    {
+      "query": "createAction",
+      "group": "ambiguous",
+      "intent": "Find the implementation that builds an action creator and applies its optional prepare callback.",
+      "file": "packages/toolkit/src/createAction.ts",
+      "qualified_name": "createAction",
+      "name_line": 260,
+      "definition_range": {"start_line": 260, "end_line": 286},
+      "alternatives": [
+        {
+          "file": "packages/toolkit/src/createAction.ts",
+          "qualified_name": "createAction",
+          "name_line": 236,
+          "definition_range": {"start_line": 236, "end_line": 238}
+        },
+        {
+          "file": "packages/toolkit/src/createAction.ts",
+          "qualified_name": "createAction",
+          "name_line": 252,
+          "definition_range": {"start_line": 252, "end_line": 258}
+        }
+      ]
+    },
+    {
+      "query": "createEntityAdapter",
+      "group": "ambiguous",
+      "intent": "Find the implementation that chooses between the sorted and unsorted entity adapters.",
+      "file": "packages/toolkit/src/entities/create_adapter.ts",
+      "qualified_name": "createEntityAdapter",
+      "name_line": 22,
+      "definition_range": {"start_line": 22, "end_line": 47},
+      "alternatives": [
+        {
+          "file": "packages/toolkit/src/entities/create_adapter.ts",
+          "qualified_name": "createEntityAdapter",
+          "name_line": 8,
+          "definition_range": {"start_line": 8, "end_line": 10}
+        },
+        {
+          "file": "packages/toolkit/src/entities/create_adapter.ts",
+          "qualified_name": "createEntityAdapter",
+          "name_line": 12,
+          "definition_range": {"start_line": 12, "end_line": 14}
+        }
+      ]
+    },
+    {
+      "query": "getInitialState",
+      "group": "ambiguous",
+      "intent": "Find the entity state factory implementation that merges extra state and optionally seeds entities.",
+      "file": "packages/toolkit/src/entities/entity_state.ts",
+      "qualified_name": "createInitialStateFactory.getInitialState",
+      "name_line": 29,
+      "definition_range": {"start_line": 29, "end_line": 35},
+      "alternatives": [
+        {
+          "file": "packages/toolkit/src/createSlice.ts",
+          "qualified_name": "buildCreateSlice.getInitialState",
+          "name_line": 743,
+          "definition_range": {"start_line": 743, "end_line": 747}
+        },
+        {
+          "file": "packages/toolkit/src/entities/entity_state.ts",
+          "qualified_name": "createInitialStateFactory.getInitialState",
+          "name_line": 21,
+          "definition_range": {"start_line": 21, "end_line": 24}
+        },
+        {
+          "file": "packages/toolkit/src/entities/entity_state.ts",
+          "qualified_name": "createInitialStateFactory.getInitialState",
+          "name_line": 25,
+          "definition_range": {"start_line": 25, "end_line": 28}
+        },
+        {
+          "file": "packages/toolkit/src/entities/models.ts",
+          "qualified_name": "EntityStateFactory.getInitialState",
+          "name_line": 173,
+          "definition_range": {"start_line": 173, "end_line": 176}
+        },
+        {
+          "file": "packages/toolkit/src/entities/models.ts",
+          "qualified_name": "EntityStateFactory.getInitialState",
+          "name_line": 177,
+          "definition_range": {"start_line": 177, "end_line": 180}
+        }
+      ]
+    },
+    {
+      "query": "handleOnline",
+      "group": "ambiguous",
+      "intent": "Locate the browser listener callback that dispatches RTK Query's online action.",
+      "file": "packages/toolkit/src/query/core/setupListeners.ts",
+      "qualified_name": "setupListeners.defaultHandler.handleOnline",
+      "name_line": 45,
+      "definition_range": {"start_line": 45, "end_line": 45},
+      "alternatives": [
+        {
+          "file": "packages/toolkit/src/query/tests/refetchingBehaviors.test.tsx",
+          "qualified_name": "handleOnline",
+          "name_line": 372,
+          "definition_range": {"start_line": 372, "end_line": 373}
+        }
+      ]
+    },
+    {
+      "query": "PokemonList",
+      "group": "ambiguous",
+      "intent": "Find the runtime React hooks test component that navigates and refetches pages of an infinite Pokémon query.",
+      "file": "packages/toolkit/src/query/tests/buildHooks.test.tsx",
+      "qualified_name": "PokemonList",
+      "name_line": 1749,
+      "definition_range": {"start_line": 1749, "end_line": 1802},
+      "alternatives": [
+        {
+          "file": "packages/toolkit/src/query/tests/infiniteQueries.test-d.ts",
+          "qualified_name": "PokemonList",
+          "name_line": 132,
+          "definition_range": {"start_line": 132, "end_line": 164}
+        }
+      ]
+    },
+    {
+      "query": "Component",
+      "group": "ambiguous",
+      "intent": "Find the React test component that checks the dispatch hook against the store's dispatch in the default context.",
+      "file": "packages/toolkit/src/dynamicMiddleware/tests/react.test.tsx",
+      "qualified_name": "Component",
+      "name_line": 47,
+      "definition_range": {"start_line": 47, "end_line": 51},
+      "alternatives": [
+        {
+          "file": "packages/toolkit/src/dynamicMiddleware/tests/react.test.tsx",
+          "qualified_name": "Component",
+          "name_line": 84,
+          "definition_range": {"start_line": 84, "end_line": 88}
+        },
+        {
+          "file": "packages/toolkit/src/query/tests/buildHooks.test.tsx",
+          "qualified_name": "Component",
+          "name_line": 461,
+          "definition_range": {"start_line": 461, "end_line": 483}
+        },
+        {
+          "file": "packages/toolkit/src/query/tests/useMutation-fixedCacheKey.test.tsx",
+          "qualified_name": "Component",
+          "name_line": 28,
+          "definition_range": {"start_line": 28, "end_line": 52}
+        }
+      ]
+    },
+    {
+      "query": "getNewApi",
+      "group": "ambiguous",
+      "intent": "Find the API factory used by the initiate tests to compare the query cache key with the key seen by the base query.",
+      "file": "packages/toolkit/src/query/tests/buildInitiate.test.tsx",
+      "qualified_name": "getNewApi",
+      "name_line": 125,
+      "definition_range": {"start_line": 125, "end_line": 137},
+      "alternatives": [
+        {
+          "file": "packages/toolkit/src/query/tests/createApi.test-d.ts",
+          "qualified_name": "getNewApi",
+          "name_line": 191,
+          "definition_range": {"start_line": 191, "end_line": 206}
+        },
+        {
+          "file": "packages/toolkit/src/query/tests/createApi.test.ts",
+          "qualified_name": "getNewApi",
+          "name_line": 322,
+          "definition_range": {"start_line": 322, "end_line": 333}
+        }
+      ]
+    }
+  ]
+}
