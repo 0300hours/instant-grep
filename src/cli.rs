@@ -88,6 +88,10 @@ pub struct Cli {
     #[arg(long, global = true, value_name = "N")]
     pub top: Option<usize>,
 
+    /// Promote verified Tree-sitter definitions with -F and --top
+    #[arg(long, global = true, value_enum)]
+    pub rank: Option<SearchRank>,
+
     /// Ultra-compact output mode — one-liner per item, no snippets,
     /// aggressive truncation. Token-optimised for AI agents that need
     /// the minimum signal possible.
@@ -110,6 +114,11 @@ pub struct Cli {
     /// Requires a fresh index (`ig index`).
     #[arg(long, global = true)]
     pub semantic: bool,
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+pub enum SearchRank {
+    Code,
 }
 
 #[derive(Subcommand)]
@@ -140,9 +149,13 @@ pub enum Commands {
         #[arg(default_value = ".")]
         directory: std::path::PathBuf,
 
-        /// Check the directory once and exit after the index refresh completes
+        /// Check the directory once and exit after the requested refreshes complete
         #[arg(long)]
         once: bool,
+
+        /// Warm and refresh cached syntax for supported files in this directory
+        #[arg(long)]
+        syntax_cache: bool,
     },
 
     /// Show index statistics
@@ -163,8 +176,12 @@ pub enum Commands {
 
     /// Extract symbol definitions (functions, classes, structs...)
     Symbols {
-        /// Directory to scan (default: current dir)
+        /// File or directory to scan (default: current dir)
         path: Option<String>,
+
+        /// Use syntax-aware declarations for a single supported source file
+        #[arg(long, requires = "path")]
+        syntax: bool,
     },
 
     /// Show the full code block containing a specific line
@@ -173,6 +190,10 @@ pub enum Commands {
         file: String,
         /// Line number to show context for
         line: usize,
+
+        /// Use syntax-aware context for a supported source file
+        #[arg(long)]
+        syntax: bool,
     },
 
     /// Read a file with optional signatures-only mode
@@ -183,6 +204,10 @@ pub enum Commands {
         /// Show only imports and symbol signatures
         #[arg(short = 's', long)]
         signatures: bool,
+
+        /// Use syntax-aware signatures for a supported source file (requires -s)
+        #[arg(long, requires = "signatures", conflicts_with_all = ["aggressive", "budget", "delta", "plain"])]
+        syntax: bool,
 
         /// Aggressive compression (strip comments, function bodies, string literals)
         #[arg(short = 'a', long)]
@@ -612,6 +637,9 @@ pub enum Commands {
     /// `ig <word>` is otherwise treated as a search shortcut — without this
     /// subcommand, `ig version` would silently search for the word "version".
     Version,
+
+    /// Print the bundled third-party license notices
+    Licenses,
 
     // ---- PR #4 — per-tool Rust parsers (test runners) ----
     /// Run vitest with a compact JSON-parsed summary

@@ -1,0 +1,425 @@
+{
+  "repo": "symfony/console",
+  "commit": "0bc0f45254b99c58d45a8fbf9fb955d46cbd1bb8",
+  "scope": ".",
+  "language": "php",
+  "file_type": "php",
+  "cases": [
+    {
+      "query": "Application",
+      "group": "unique",
+      "intent": "Find the entry point for running and dispatching console commands.",
+      "file": "Application.php",
+      "qualified_name": "Application",
+      "name_line": 73,
+      "definition_range": {"start_line": 73, "end_line": 1349},
+      "alternatives": []
+    },
+    {
+      "query": "Command",
+      "group": "unique",
+      "intent": "Read the base command API and lifecycle.",
+      "file": "Command/Command.php",
+      "qualified_name": "Command",
+      "name_line": 35,
+      "definition_range": {"start_line": 35, "end_line": 727},
+      "alternatives": []
+    },
+    {
+      "query": "LockableTrait",
+      "group": "unique",
+      "intent": "Find the lock acquired by commands that prevent concurrent runs.",
+      "file": "Command/LockableTrait.php",
+      "qualified_name": "LockableTrait",
+      "name_line": 26,
+      "definition_range": {"start_line": 26, "end_line": 85},
+      "alternatives": []
+    },
+    {
+      "query": "InputDefinition",
+      "group": "unique",
+      "intent": "Find the type that stores arguments and options.",
+      "file": "Input/InputDefinition.php",
+      "qualified_name": "InputDefinition",
+      "name_line": 29,
+      "definition_range": {"start_line": 29, "end_line": 402},
+      "alternatives": []
+    },
+    {
+      "query": "ConsoleOutput",
+      "group": "unique",
+      "intent": "Read how console output splits stdout and stderr.",
+      "file": "Output/ConsoleOutput.php",
+      "qualified_name": "ConsoleOutput",
+      "name_line": 30,
+      "definition_range": {"start_line": 30, "end_line": 153},
+      "alternatives": []
+    },
+    {
+      "query": "OutputFormatterInterface",
+      "group": "unique",
+      "intent": "Read the contract for formatting output strings.",
+      "file": "Formatter/OutputFormatterInterface.php",
+      "qualified_name": "OutputFormatterInterface",
+      "name_line": 19,
+      "definition_range": {"start_line": 19, "end_line": 52},
+      "alternatives": []
+    },
+    {
+      "query": "CompletionSuggestions",
+      "group": "unique",
+      "intent": "Find the object that accumulates possible completion values.",
+      "file": "Completion/CompletionSuggestions.php",
+      "qualified_name": "CompletionSuggestions",
+      "name_line": 21,
+      "definition_range": {"start_line": 21, "end_line": 97},
+      "alternatives": []
+    },
+    {
+      "query": "AnsiColorMode",
+      "group": "unique",
+      "intent": "Find the enum for the terminal's ANSI color support.",
+      "file": "Output/AnsiColorMode.php",
+      "qualified_name": "AnsiColorMode",
+      "name_line": 20,
+      "definition_range": {"start_line": 20, "end_line": 106},
+      "alternatives": []
+    },
+    {
+      "query": "doRunCommand",
+      "group": "unique",
+      "intent": "Trace the event dispatch around a command run.",
+      "file": "Application.php",
+      "qualified_name": "Application::doRunCommand",
+      "name_line": 1008,
+      "definition_range": {"start_line": 1008, "end_line": 1129},
+      "alternatives": []
+    },
+    {
+      "query": "renderThrowable",
+      "group": "unique",
+      "intent": "Find the code that formats an exception for console output.",
+      "file": "Application.php",
+      "qualified_name": "Application::renderThrowable",
+      "name_line": 876,
+      "definition_range": {"start_line": 876, "end_line": 886},
+      "alternatives": []
+    },
+    {
+      "query": "extractNamespace",
+      "group": "unique",
+      "intent": "See how a command name is split into a namespace and command.",
+      "file": "Application.php",
+      "qualified_name": "Application::extractNamespace",
+      "name_line": 1192,
+      "definition_range": {"start_line": 1192, "end_line": 1197},
+      "alternatives": []
+    },
+    {
+      "query": "findNamespace",
+      "group": "unique",
+      "intent": "Trace abbreviated namespace lookup.",
+      "file": "Application.php",
+      "qualified_name": "Application::findNamespace",
+      "name_line": 675,
+      "definition_range": {"start_line": 675, "end_line": 703},
+      "alternatives": []
+    },
+    {
+      "query": "getRawTokens",
+      "group": "unique",
+      "intent": "See how raw argument tokens are exposed before option parsing.",
+      "file": "Input/ArgvInput.php",
+      "qualified_name": "ArgvInput::getRawTokens",
+      "name_line": 361,
+      "definition_range": {"start_line": 361, "end_line": 381},
+      "alternatives": []
+    },
+    {
+      "query": "doRun",
+      "group": "unique",
+      "intent": "Trace command selection after initial input handling.",
+      "file": "Application.php",
+      "qualified_name": "Application::doRun",
+      "name_line": 259,
+      "definition_range": {"start_line": 259, "end_line": 360},
+      "alternatives": []
+    },
+    {
+      "query": "setDispatcher",
+      "group": "unique",
+      "intent": "Find where an event dispatcher is registered.",
+      "file": "Application.php",
+      "qualified_name": "Application::setDispatcher",
+      "name_line": 108,
+      "definition_range": {"start_line": 108, "end_line": 111},
+      "alternatives": []
+    },
+    {
+      "query": "setCatchErrors",
+      "group": "unique",
+      "intent": "Find the switch controlling whether PHP errors are caught.",
+      "file": "Application.php",
+      "qualified_name": "Application::setCatchErrors",
+      "name_line": 462,
+      "definition_range": {"start_line": 462, "end_line": 465},
+      "alternatives": []
+    },
+    {
+      "query": "addOption",
+      "group": "ambiguous",
+      "intent": "Find the fluent option API on Command.",
+      "file": "Command/Command.php",
+      "qualified_name": "Command::addOption",
+      "name_line": 485,
+      "definition_range": {"start_line": 485, "end_line": 491},
+      "alternatives": [
+        {
+          "file": "Command/LazyCommand.php",
+          "qualified_name": "LazyCommand::addOption",
+          "name_line": 130,
+          "definition_range": {"start_line": 130, "end_line": 135}
+        },
+        {
+          "file": "Command/TraceableCommand.php",
+          "qualified_name": "TraceableCommand::addOption",
+          "name_line": 228,
+          "definition_range": {"start_line": 228, "end_line": 233}
+        },
+        {
+          "file": "Input/InputDefinition.php",
+          "qualified_name": "InputDefinition::addOption",
+          "name_line": 217,
+          "definition_range": {"start_line": 217, "end_line": 248}
+        }
+      ]
+    },
+    {
+      "query": "bind",
+      "group": "ambiguous",
+      "intent": "Find where Input binds arguments and options to a definition.",
+      "file": "Input/Input.php",
+      "qualified_name": "Input::bind",
+      "name_line": 47,
+      "definition_range": {"start_line": 47, "end_line": 54},
+      "alternatives": [
+        {
+          "file": "Completion/CompletionInput.php",
+          "qualified_name": "CompletionInput::bind",
+          "name_line": 67,
+          "definition_range": {"start_line": 67, "end_line": 134}
+        },
+        {
+          "file": "Input/InputInterface.php",
+          "qualified_name": "InputInterface::bind",
+          "name_line": 61,
+          "definition_range": {"start_line": 61, "end_line": 61}
+        }
+      ]
+    },
+    {
+      "query": "complete",
+      "group": "ambiguous",
+      "intent": "Find the application entry point for completion.",
+      "file": "Application.php",
+      "qualified_name": "Application::complete",
+      "name_line": 401,
+      "definition_range": {"start_line": 401, "end_line": 433},
+      "alternatives": [
+        {
+          "file": "Command/Command.php",
+          "qualified_name": "Command::complete",
+          "name_line": 341,
+          "definition_range": {"start_line": 341, "end_line": 349}
+        },
+        {
+          "file": "Command/LazyCommand.php",
+          "qualified_name": "LazyCommand::complete",
+          "name_line": 80,
+          "definition_range": {"start_line": 80, "end_line": 83}
+        },
+        {
+          "file": "Command/TraceableCommand.php",
+          "qualified_name": "TraceableCommand::complete",
+          "name_line": 159,
+          "definition_range": {"start_line": 159, "end_line": 162}
+        },
+        {
+          "file": "Input/InputArgument.php",
+          "qualified_name": "InputArgument::complete",
+          "name_line": 142,
+          "definition_range": {"start_line": 142, "end_line": 151}
+        },
+        {
+          "file": "Input/InputOption.php",
+          "qualified_name": "InputOption::complete",
+          "name_line": 237,
+          "definition_range": {"start_line": 237, "end_line": 246}
+        },
+        {
+          "file": "Tester/CommandCompletionTester.php",
+          "qualified_name": "CommandCompletionTester::complete",
+          "name_line": 33,
+          "definition_range": {"start_line": 33, "end_line": 53}
+        },
+        {
+          "file": "Tests/Command/CompleteCommandTest.php",
+          "qualified_name": "CompleteCommandTest_HelloCommand::complete",
+          "name_line": 146,
+          "definition_range": {"start_line": 146, "end_line": 155}
+        }
+      ]
+    },
+    {
+      "query": "getDefinition",
+      "group": "ambiguous",
+      "intent": "Find the method that returns a command's input definition.",
+      "file": "Command/Command.php",
+      "qualified_name": "Command::getDefinition",
+      "name_line": 430,
+      "definition_range": {"start_line": 430, "end_line": 433},
+      "alternatives": [
+        {
+          "file": "Application.php",
+          "qualified_name": "Application::getDefinition",
+          "name_line": 387,
+          "definition_range": {"start_line": 387, "end_line": 396}
+        },
+        {
+          "file": "Command/LazyCommand.php",
+          "qualified_name": "LazyCommand::getDefinition",
+          "name_line": 107,
+          "definition_range": {"start_line": 107, "end_line": 110}
+        },
+        {
+          "file": "Command/TraceableCommand.php",
+          "qualified_name": "TraceableCommand::getDefinition",
+          "name_line": 211,
+          "definition_range": {"start_line": 211, "end_line": 214}
+        }
+      ]
+    },
+    {
+      "query": "run",
+      "group": "ambiguous",
+      "intent": "Find the main application run method.",
+      "file": "Application.php",
+      "qualified_name": "Application::run",
+      "name_line": 163,
+      "definition_range": {"start_line": 163, "end_line": 252},
+      "alternatives": [
+        {
+          "file": "Command/Command.php",
+          "qualified_name": "Command::run",
+          "name_line": 282,
+          "definition_range": {"start_line": 282, "end_line": 336}
+        },
+        {
+          "file": "Command/LazyCommand.php",
+          "qualified_name": "LazyCommand::run",
+          "name_line": 75,
+          "definition_range": {"start_line": 75, "end_line": 78}
+        },
+        {
+          "file": "Command/TraceableCommand.php",
+          "qualified_name": "TraceableCommand::run",
+          "name_line": 286,
+          "definition_range": {"start_line": 286, "end_line": 312}
+        },
+        {
+          "file": "Helper/ProcessHelper.php",
+          "qualified_name": "ProcessHelper::run",
+          "name_line": 35,
+          "definition_range": {"start_line": 35, "end_line": 81}
+        },
+        {
+          "file": "SingleCommandApplication.php",
+          "qualified_name": "SingleCommandApplication::run",
+          "name_line": 49,
+          "definition_range": {"start_line": 49, "end_line": 71}
+        },
+        {
+          "file": "Tester/ApplicationTester.php",
+          "qualified_name": "ApplicationTester::run",
+          "name_line": 48,
+          "definition_range": {"start_line": 48, "end_line": 62}
+        },
+        {
+          "file": "Tests/Fixtures/AbstractLoopCommand.php",
+          "qualified_name": "AbstractLoopCommand::run",
+          "name_line": 21,
+          "definition_range": {"start_line": 21, "end_line": 40}
+        }
+      ]
+    },
+    {
+      "query": "getHelper",
+      "group": "ambiguous",
+      "intent": "Find the base command's lookup of a helper by name.",
+      "file": "Command/Command.php",
+      "qualified_name": "Command::getHelper",
+      "name_line": 695,
+      "definition_range": {"start_line": 695, "end_line": 702},
+      "alternatives": [
+        {
+          "file": "Command/LazyCommand.php",
+          "qualified_name": "LazyCommand::getHelper",
+          "name_line": 178,
+          "definition_range": {"start_line": 178, "end_line": 181}
+        },
+        {
+          "file": "Command/TraceableCommand.php",
+          "qualified_name": "TraceableCommand::getHelper",
+          "name_line": 281,
+          "definition_range": {"start_line": 281, "end_line": 284}
+        }
+      ]
+    },
+    {
+      "query": "parse",
+      "group": "ambiguous",
+      "intent": "Find the argv parser implementation.",
+      "file": "Input/ArgvInput.php",
+      "qualified_name": "ArgvInput::parse",
+      "name_line": 72,
+      "definition_range": {"start_line": 72, "end_line": 79},
+      "alternatives": [
+        {
+          "file": "Input/ArrayInput.php",
+          "qualified_name": "ArrayInput::parse",
+          "name_line": 114,
+          "definition_range": {"start_line": 114, "end_line": 128}
+        },
+        {
+          "file": "Input/Input.php",
+          "qualified_name": "Input::parse",
+          "name_line": 59,
+          "definition_range": {"start_line": 59, "end_line": 59}
+        },
+        {
+          "file": "Tests/EventListener/ErrorListenerTest.php",
+          "qualified_name": "NonStringInput::parse",
+          "name_line": 130,
+          "definition_range": {"start_line": 130, "end_line": 132}
+        }
+      ]
+    },
+    {
+      "query": "createClosure",
+      "group": "ambiguous",
+      "intent": "Find the standalone helper that creates a closure for command tests.",
+      "file": "Tests/Command/CommandTest.php",
+      "qualified_name": "createClosure",
+      "name_line": 547,
+      "definition_range": {"start_line": 547, "end_line": 554},
+      "alternatives": [
+        {
+          "file": "Tests/Command/CommandTest.php",
+          "qualified_name": "CommandTest::createClosure",
+          "name_line": 424,
+          "definition_range": {"start_line": 424, "end_line": 431}
+        }
+      ]
+    }
+  ]
+}

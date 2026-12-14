@@ -7,11 +7,43 @@ use regex::Regex;
 use crate::util::is_binary;
 use crate::walk;
 
+#[derive(serde::Serialize)]
 pub struct SymbolMatch {
     pub file: String,
     pub line: usize,
-    pub kind: &'static str,
+    pub kind: String,
+    #[serde(rename = "symbol")]
     pub signature: String,
+    #[serde(flatten, skip_serializing_if = "Option::is_none")]
+    pub(crate) location: Option<SyntaxLocation>,
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct SyntaxLocation {
+    pub name: String,
+    pub name_range: NameRange,
+    pub definition_range: DefinitionRange,
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct NameRange {
+    pub line: usize,
+    pub start_byte_column: usize,
+    pub end_byte_column: usize,
+}
+
+#[derive(serde::Serialize)]
+pub(crate) struct DefinitionRange {
+    pub start_line: usize,
+    pub end_line: usize,
+}
+
+pub(crate) fn signature_preview(signature: String) -> String {
+    if signature.len() > 120 {
+        format!("{}...", &signature[..signature.floor_char_boundary(117)])
+    } else {
+        signature
+    }
 }
 
 pub fn extract_symbols(
@@ -100,21 +132,14 @@ fn extract_from_text(file: &str, text: &str, lang: Lang, symbols: &mut Vec<Symbo
 
     for (line_num, line) in text.lines().enumerate() {
         if let Some(m) = regex.find(line) {
-            let signature = line.trim().to_string();
-            // Truncate very long signatures
-            let signature = if signature.len() > 120 {
-                format!("{}...", &signature[..117])
-            } else {
-                signature
-            };
-
             let kind = classify_kind(m.as_str(), lang);
 
             symbols.push(SymbolMatch {
                 file: file.to_string(),
                 line: line_num + 1,
-                kind,
-                signature,
+                kind: kind.to_owned(),
+                signature: signature_preview(line.trim().to_owned()),
+                location: None,
             });
         }
     }
@@ -334,10 +359,19 @@ mod tests {
         let mut out = Vec::new();
         let text = "fn bare_fn() {}\nstruct Bare;\nenum BareEnum {}\n";
         extract_from_text("src/bare.rs", text, Lang::Rust, &mut out);
-        let kinds: Vec<&str> = out.iter().map(|s| s.kind).collect();
+        let kinds: Vec<&str> = out.iter().map(|s| s.kind.as_str()).collect();
         assert!(kinds.contains(&"function"), "bare fn should be 'function'");
         assert!(kinds.contains(&"struct"), "bare struct should be 'struct'");
         assert!(kinds.contains(&"enum"), "bare enum should be 'enum'");
+    }
+
+    #[test]
+    fn legacy_signature_preview_truncates_at_a_utf8_boundary() {
+        let source = format!("func a{}() {{}}", "é".repeat(70));
+        let mut symbols = Vec::new();
+        extract_from_text("example.go", &source, Lang::Go, &mut symbols);
+
+        assert_eq!(symbols[0].signature, format!("func a{}...", "é".repeat(55)));
     }
 
     #[test]

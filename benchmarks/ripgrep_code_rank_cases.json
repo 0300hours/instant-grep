@@ -1,0 +1,460 @@
+{
+  "language": "rust",
+  "repo": "BurntSushi/ripgrep",
+  "commit": "4649aa9700619f94cf9c66876e9549d83420e16c",
+  "scope": "crates/",
+  "cases": [
+    {
+      "query": "LowArgs",
+      "group": "unique",
+      "intent": "Find where parsed CLI flags are stored before they are converted into runtime options.",
+      "file": "crates/core/flags/lowargs.rs",
+      "qualified_name": "LowArgs",
+      "name_line": 33,
+      "definition_range": {"start_line": 32, "end_line": 110},
+      "alternatives": []
+    },
+    {
+      "query": "Searcher",
+      "group": "unique",
+      "intent": "Find the library object that runs searches with a matcher and sends matches to a sink.",
+      "file": "crates/searcher/src/searcher/mod.rs",
+      "qualified_name": "Searcher",
+      "name_line": 577,
+      "definition_range": {"start_line": 576, "end_line": 605},
+      "alternatives": []
+    },
+    {
+      "query": "SearcherBuilder",
+      "group": "unique",
+      "intent": "Find how callers configure context lines and binary handling before building a searcher.",
+      "file": "crates/searcher/src/searcher/mod.rs",
+      "qualified_name": "SearcherBuilder",
+      "name_line": 295,
+      "definition_range": {"start_line": 294, "end_line": 297},
+      "alternatives": []
+    },
+    {
+      "query": "StandardBuilder",
+      "group": "unique",
+      "intent": "Find the builder for the default text printer.",
+      "file": "crates/printer/src/standard.rs",
+      "qualified_name": "StandardBuilder",
+      "name_line": 102,
+      "definition_range": {"start_line": 101, "end_line": 104},
+      "alternatives": []
+    },
+    {
+      "query": "WalkBuilder",
+      "group": "unique",
+      "intent": "Find the directory traversal builder that configures ignore rules and file filters.",
+      "file": "crates/ignore/src/walk.rs",
+      "qualified_name": "WalkBuilder",
+      "name_line": 483,
+      "definition_range": {"start_line": 482, "end_line": 494},
+      "alternatives": []
+    },
+    {
+      "query": "GlobSetBuilder",
+      "group": "unique",
+      "intent": "Find the builder used to compile multiple globs into a set.",
+      "file": "crates/globset/src/lib.rs",
+      "qualified_name": "GlobSetBuilder",
+      "name_line": 491,
+      "definition_range": {"start_line": 490, "end_line": 493},
+      "alternatives": []
+    },
+    {
+      "query": "LineBuffer",
+      "group": "unique",
+      "intent": "Find where streaming input is buffered on complete line boundaries.",
+      "file": "crates/searcher/src/line_buffer.rs",
+      "qualified_name": "LineBuffer",
+      "name_line": 294,
+      "definition_range": {"start_line": 293, "end_line": 323},
+      "alternatives": []
+    },
+    {
+      "query": "GitignoreBuilder",
+      "group": "unique",
+      "intent": "Find the builder that assembles and compiles gitignore rules.",
+      "file": "crates/ignore/src/gitignore.rs",
+      "qualified_name": "GitignoreBuilder",
+      "name_line": 306,
+      "definition_range": {"start_line": 305, "end_line": 311},
+      "alternatives": []
+    },
+    {
+      "query": "OverrideBuilder",
+      "group": "unique",
+      "intent": "Find the builder for explicit include and exclude glob overrides.",
+      "file": "crates/ignore/src/overrides.rs",
+      "qualified_name": "OverrideBuilder",
+      "name_line": 114,
+      "definition_range": {"start_line": 113, "end_line": 116},
+      "alternatives": []
+    },
+    {
+      "query": "DecompressionReaderBuilder",
+      "group": "unique",
+      "intent": "Find the builder that configures readers for compressed files.",
+      "file": "crates/cli/src/decompress.rs",
+      "qualified_name": "DecompressionReaderBuilder",
+      "name_line": 198,
+      "definition_range": {"start_line": 197, "end_line": 201},
+      "alternatives": []
+    },
+    {
+      "query": "ByteSet",
+      "group": "unique",
+      "intent": "Find the set used to represent all possible byte values in matcher hints.",
+      "file": "crates/matcher/src/lib.rs",
+      "qualified_name": "ByteSet",
+      "name_line": 288,
+      "definition_range": {"start_line": 287, "end_line": 288},
+      "alternatives": []
+    },
+    {
+      "query": "parse_low",
+      "group": "unique",
+      "intent": "Trace initial command-line parsing and the loading of settings from the configuration file.",
+      "file": "crates/core/flags/parse.rs",
+      "qualified_name": "parse_low",
+      "name_line": 64,
+      "definition_range": {"start_line": 64, "end_line": 113},
+      "alternatives": []
+    },
+    {
+      "query": "parse_human_readable_size",
+      "group": "unique",
+      "intent": "Find the parser that converts a file-size argument with a suffix into bytes.",
+      "file": "crates/cli/src/human.rs",
+      "qualified_name": "parse_human_readable_size",
+      "name_line": 79,
+      "definition_range": {"start_line": 79, "end_line": 100},
+      "alternatives": []
+    },
+    {
+      "query": "search_parallel",
+      "group": "unique",
+      "intent": "Find where the CLI starts a parallel file search and wires up its workers.",
+      "file": "crates/core/main.rs",
+      "qualified_name": "search_parallel",
+      "name_line": 160,
+      "definition_range": {"start_line": 160, "end_line": 229},
+      "alternatives": []
+    },
+    {
+      "query": "add_line",
+      "group": "unique",
+      "intent": "Inspect how a single line of gitignore syntax becomes a glob.",
+      "file": "crates/ignore/src/gitignore.rs",
+      "qualified_name": "GitignoreBuilder::add_line",
+      "name_line": 436,
+      "definition_range": {"start_line": 436, "end_line": 516},
+      "alternatives": []
+    },
+    {
+      "query": "default_decompression_commands",
+      "group": "unique",
+      "intent": "Find the default mappings from compressed filename patterns to decompression commands.",
+      "file": "crates/cli/src/decompress.rs",
+      "qualified_name": "default_decompression_commands",
+      "name_line": 488,
+      "definition_range": {"start_line": 488, "end_line": 530},
+      "alternatives": []
+    },
+    {
+      "query": "Config",
+      "group": "ambiguous",
+      "intent": "Find the options that configure how the Rust regex engine parses and builds patterns.",
+      "file": "crates/regex/src/config.rs",
+      "qualified_name": "Config",
+      "name_line": 25,
+      "definition_range": {"start_line": 24, "end_line": 43},
+      "alternatives": [
+        {
+          "file": "crates/core/search.rs",
+          "qualified_name": "Config",
+          "name_line": 19,
+          "definition_range": {"start_line": 18, "end_line": 25}
+        },
+        {
+          "file": "crates/printer/src/json.rs",
+          "qualified_name": "Config",
+          "name_line": 25,
+          "definition_range": {"start_line": 24, "end_line": 29}
+        },
+        {
+          "file": "crates/printer/src/path.rs",
+          "qualified_name": "Config",
+          "name_line": 13,
+          "definition_range": {"start_line": 12, "end_line": 18}
+        },
+        {
+          "file": "crates/printer/src/standard.rs",
+          "qualified_name": "Config",
+          "name_line": 37,
+          "definition_range": {"start_line": 36, "end_line": 59}
+        },
+        {
+          "file": "crates/printer/src/summary.rs",
+          "qualified_name": "Config",
+          "name_line": 29,
+          "definition_range": {"start_line": 28, "end_line": 40}
+        },
+        {
+          "file": "crates/searcher/src/line_buffer.rs",
+          "qualified_name": "Config",
+          "name_line": 86,
+          "definition_range": {"start_line": 85, "end_line": 95}
+        },
+        {
+          "file": "crates/searcher/src/searcher/mod.rs",
+          "qualified_name": "Config",
+          "name_line": 151,
+          "definition_range": {"start_line": 150, "end_line": 183}
+        }
+      ]
+    },
+    {
+      "query": "RegexMatcher",
+      "group": "ambiguous",
+      "intent": "Inspect the matcher backed by the Rust regex engine.",
+      "file": "crates/regex/src/matcher.rs",
+      "qualified_name": "RegexMatcher",
+      "name_line": 367,
+      "definition_range": {"start_line": 366, "end_line": 380},
+      "alternatives": [
+        {
+          "file": "crates/matcher/tests/util.rs",
+          "qualified_name": "RegexMatcher",
+          "name_line": 9,
+          "definition_range": {"start_line": 8, "end_line": 12}
+        },
+        {
+          "file": "crates/pcre2/src/matcher.rs",
+          "qualified_name": "RegexMatcher",
+          "name_line": 297,
+          "definition_range": {"start_line": 296, "end_line": 300}
+        },
+        {
+          "file": "crates/searcher/src/testutil.rs",
+          "qualified_name": "RegexMatcher",
+          "name_line": 24,
+          "definition_range": {"start_line": 23, "end_line": 28}
+        }
+      ]
+    },
+    {
+      "query": "find_at",
+      "group": "ambiguous",
+      "intent": "Find how the PCRE2 matcher looks for a match starting at a byte offset.",
+      "file": "crates/pcre2/src/matcher.rs",
+      "qualified_name": "RegexMatcher::find_at",
+      "name_line": 314,
+      "definition_range": {"start_line": 314, "end_line": 324},
+      "alternatives": [
+        {
+          "file": "crates/matcher/src/lib.rs",
+          "qualified_name": "Matcher::find_at",
+          "name_line": 562,
+          "definition_range": {"start_line": 562, "end_line": 566}
+        },
+        {
+          "file": "crates/matcher/src/lib.rs",
+          "qualified_name": "M::find_at",
+          "name_line": 1129,
+          "definition_range": {"start_line": 1128, "end_line": 1135}
+        },
+        {
+          "file": "crates/matcher/tests/util.rs",
+          "qualified_name": "RegexMatcher::find_at",
+          "name_line": 32,
+          "definition_range": {"start_line": 32, "end_line": 37}
+        },
+        {
+          "file": "crates/matcher/tests/util.rs",
+          "qualified_name": "RegexMatcherNoCaps::find_at",
+          "name_line": 73,
+          "definition_range": {"start_line": 73, "end_line": 78}
+        },
+        {
+          "file": "crates/regex/src/matcher.rs",
+          "qualified_name": "RegexMatcher::find_at",
+          "name_line": 414,
+          "definition_range": {"start_line": 413, "end_line": 421}
+        },
+        {
+          "file": "crates/searcher/src/testutil.rs",
+          "qualified_name": "RegexMatcher::find_at",
+          "name_line": 67,
+          "definition_range": {"start_line": 67, "end_line": 76}
+        }
+      ]
+    },
+    {
+      "query": "sink",
+      "group": "ambiguous",
+      "intent": "Find where the standard text printer creates a sink for one search.",
+      "file": "crates/printer/src/standard.rs",
+      "qualified_name": "Standard::sink",
+      "name_line": 528,
+      "definition_range": {"start_line": 528, "end_line": 549},
+      "alternatives": [
+        {
+          "file": "crates/printer/src/json.rs",
+          "qualified_name": "JSON::sink",
+          "name_line": 468,
+          "definition_range": {"start_line": 468, "end_line": 483}
+        },
+        {
+          "file": "crates/printer/src/standard.rs",
+          "qualified_name": "StandardImpl::sink",
+          "name_line": 994,
+          "definition_range": {"start_line": 994, "end_line": 1009}
+        },
+        {
+          "file": "crates/printer/src/summary.rs",
+          "qualified_name": "Summary::sink",
+          "name_line": 395,
+          "definition_range": {"start_line": 395, "end_line": 416}
+        },
+        {
+          "file": "crates/searcher/src/lib.rs",
+          "qualified_name": "sink",
+          "name_line": 104,
+          "definition_range": {"start_line": 104, "end_line": 104}
+        },
+        {
+          "file": "crates/searcher/src/searcher/glue.rs",
+          "qualified_name": "MultiLine::sink",
+          "name_line": 199,
+          "definition_range": {"start_line": 199, "end_line": 249}
+        }
+      ]
+    },
+    {
+      "query": "search_path",
+      "group": "ambiguous",
+      "intent": "Find where the search library opens a path and passes the file to its search pipeline.",
+      "file": "crates/searcher/src/searcher/mod.rs",
+      "qualified_name": "Searcher::search_path",
+      "name_line": 623,
+      "definition_range": {"start_line": 623, "end_line": 637},
+      "alternatives": [
+        {
+          "file": "crates/core/search.rs",
+          "qualified_name": "SearchWorker::search_path",
+          "name_line": 340,
+          "definition_range": {"start_line": 340, "end_line": 349}
+        },
+        {
+          "file": "crates/core/search.rs",
+          "qualified_name": "search_path",
+          "name_line": 378,
+          "definition_range": {"start_line": 378, "end_line": 410}
+        }
+      ]
+    },
+    {
+      "query": "parse",
+      "group": "ambiguous",
+      "intent": "Find the glob parser that recognizes wildcards, character classes, and alternation.",
+      "file": "crates/globset/src/glob.rs",
+      "qualified_name": "Parser::parse",
+      "name_line": 772,
+      "definition_range": {"start_line": 772, "end_line": 786},
+      "alternatives": [
+        {
+          "file": "crates/core/flags/config.rs",
+          "qualified_name": "parse",
+          "name_line": 57,
+          "definition_range": {"start_line": 57, "end_line": 65}
+        },
+        {
+          "file": "crates/core/flags/mod.rs",
+          "qualified_name": "parse",
+          "name_line": 48,
+          "definition_range": {"start_line": 48, "end_line": 48}
+        },
+        {
+          "file": "crates/core/flags/parse.rs",
+          "qualified_name": "parse",
+          "name_line": 49,
+          "definition_range": {"start_line": 49, "end_line": 54}
+        },
+        {
+          "file": "crates/core/flags/parse.rs",
+          "qualified_name": "Parser::parse",
+          "name_line": 221,
+          "definition_range": {"start_line": 221, "end_line": 290}
+        }
+      ]
+    },
+    {
+      "query": "case_insensitive",
+      "group": "ambiguous",
+      "intent": "Find the setting that toggles case-insensitive gitignore glob matching.",
+      "file": "crates/ignore/src/gitignore.rs",
+      "qualified_name": "GitignoreBuilder::case_insensitive",
+      "name_line": 524,
+      "definition_range": {"start_line": 524, "end_line": 532},
+      "alternatives": [
+        {
+          "file": "crates/globset/src/glob.rs",
+          "qualified_name": "GlobBuilder::case_insensitive",
+          "name_line": 598,
+          "definition_range": {"start_line": 598, "end_line": 601}
+        },
+        {
+          "file": "crates/ignore/src/gitignore.rs",
+          "qualified_name": "tests::case_insensitive",
+          "name_line": 799,
+          "definition_range": {"start_line": 798, "end_line": 811}
+        },
+        {
+          "file": "crates/ignore/src/overrides.rs",
+          "qualified_name": "OverrideBuilder::case_insensitive",
+          "name_line": 149,
+          "definition_range": {"start_line": 149, "end_line": 157}
+        },
+        {
+          "file": "crates/ignore/src/overrides.rs",
+          "qualified_name": "tests::case_insensitive",
+          "name_line": 244,
+          "definition_range": {"start_line": 243, "end_line": 256}
+        },
+        {
+          "file": "crates/regex/src/matcher.rs",
+          "qualified_name": "RegexMatcherBuilder::case_insensitive",
+          "name_line": 103,
+          "definition_range": {"start_line": 103, "end_line": 106}
+        }
+      ]
+    },
+    {
+      "query": "matches",
+      "group": "ambiguous",
+      "intent": "Find how callers obtain the indexes of all globs that match a path.",
+      "file": "crates/globset/src/lib.rs",
+      "qualified_name": "GlobSet::matches",
+      "name_line": 356,
+      "definition_range": {"start_line": 356, "end_line": 358},
+      "alternatives": [
+        {
+          "file": "crates/printer/src/stats.rs",
+          "qualified_name": "Stats::matches",
+          "name_line": 67,
+          "definition_range": {"start_line": 67, "end_line": 69}
+        },
+        {
+          "file": "crates/printer/src/util.rs",
+          "qualified_name": "Sunk::matches",
+          "name_line": 232,
+          "definition_range": {"start_line": 231, "end_line": 234}
+        }
+      ]
+    }
+  ]
+}

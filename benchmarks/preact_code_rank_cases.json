@@ -1,0 +1,359 @@
+{
+  "repo": "preactjs/preact",
+  "commit": "ccd1e71e59018c09fe9c874376170b7aab52014f",
+  "scope": ".",
+  "language": "javascript",
+  "file_type": "js",
+  "cases": [
+    {
+      "query": "createElement",
+      "group": "unique",
+      "intent": "Trace how core vnode creation separates keys and refs from props.",
+      "file": "src/create-element.js",
+      "qualified_name": "createElement",
+      "name_line": 16,
+      "definition_range": {"start_line": 16, "end_line": 43},
+      "alternatives": []
+    },
+    {
+      "query": "BaseComponent",
+      "group": "unique",
+      "intent": "Find the base component constructor before inspecting its state update behavior.",
+      "file": "src/component.js",
+      "qualified_name": "BaseComponent",
+      "name_line": 14,
+      "definition_range": {"start_line": 14, "end_line": 17},
+      "alternatives": []
+    },
+    {
+      "query": "diffChildren",
+      "group": "unique",
+      "intent": "Trace where Preact matches and diffs children during reconciliation.",
+      "file": "src/diff/children.js",
+      "qualified_name": "diffChildren",
+      "name_line": 43,
+      "definition_range": {"start_line": 43, "end_line": 145},
+      "alternatives": []
+    },
+    {
+      "query": "setProperty",
+      "group": "unique",
+      "intent": "Find the DOM update logic for styles, event handlers, and attributes.",
+      "file": "src/diff/props.js",
+      "qualified_name": "setProperty",
+      "name_line": 39,
+      "definition_range": {"start_line": 39, "end_line": 145},
+      "alternatives": []
+    },
+    {
+      "query": "createContext",
+      "group": "unique",
+      "intent": "Inspect how context creation wires the provider and consumer.",
+      "file": "src/create-context.js",
+      "qualified_name": "createContext",
+      "name_line": 6,
+      "definition_range": {"start_line": 6, "end_line": 60},
+      "alternatives": []
+    },
+    {
+      "query": "useState",
+      "group": "unique",
+      "intent": "Follow the state hook to its reducer-based implementation.",
+      "file": "hooks/src/index.js",
+      "qualified_name": "useState",
+      "name_line": 166,
+      "definition_range": {"start_line": 166, "end_line": 169},
+      "alternatives": []
+    },
+    {
+      "query": "useEffect",
+      "group": "unique",
+      "intent": "Find how the effect hook queues work when dependencies change.",
+      "file": "hooks/src/index.js",
+      "qualified_name": "useEffect",
+      "name_line": 279,
+      "definition_range": {"start_line": 279, "end_line": 288},
+      "alternatives": []
+    },
+    {
+      "query": "Suspense",
+      "group": "unique",
+      "intent": "Inspect how the compatibility component handles suspended children and fallback.",
+      "file": "compat/src/suspense.js",
+      "qualified_name": "Suspense",
+      "name_line": 97,
+      "definition_range": {"start_line": 97, "end_line": 102},
+      "alternatives": []
+    },
+    {
+      "query": "memo",
+      "group": "unique",
+      "intent": "Find how the compatibility layer compares props for memoized components.",
+      "file": "compat/src/memo.js",
+      "qualified_name": "memo",
+      "name_line": 11,
+      "definition_range": {"start_line": 11, "end_line": 34},
+      "alternatives": []
+    },
+    {
+      "query": "createPortal",
+      "group": "unique",
+      "intent": "Find the compatibility wrapper that renders a subtree into another container.",
+      "file": "compat/src/portals.js",
+      "qualified_name": "createPortal",
+      "name_line": 71,
+      "definition_range": {"start_line": 71, "end_line": 75},
+      "alternatives": []
+    },
+    {
+      "query": "ContextDemo",
+      "group": "unique",
+      "intent": "Open the JSX example showing nested context providers and consumers.",
+      "file": "demo/context.jsx",
+      "qualified_name": "ContextDemo",
+      "name_line": 42,
+      "definition_range": {"start_line": 42, "end_line": 69},
+      "alternatives": []
+    },
+    {
+      "query": "ThemeProvider",
+      "group": "unique",
+      "intent": "Find the JSX demo provider that toggles the current theme.",
+      "file": "demo/context.jsx",
+      "qualified_name": "ThemeProvider",
+      "name_line": 5,
+      "definition_range": {"start_line": 5, "end_line": 25},
+      "alternatives": []
+    },
+    {
+      "query": "FragmentComp",
+      "group": "unique",
+      "intent": "Find the JSX fragment demo that updates the children periodically.",
+      "file": "demo/fragments.jsx",
+      "qualified_name": "FragmentComp",
+      "name_line": 3,
+      "definition_range": {"start_line": 3, "end_line": 26},
+      "alternatives": []
+    },
+    {
+      "query": "SuspenseRouterBug",
+      "group": "unique",
+      "intent": "Open the JSX example that switches between lazy routes under a fallback.",
+      "file": "demo/suspense-router/index.jsx",
+      "qualified_name": "SuspenseRouterBug",
+      "name_line": 12,
+      "definition_range": {"start_line": 12, "end_line": 28},
+      "alternatives": []
+    },
+    {
+      "query": "Contenteditable",
+      "group": "unique",
+      "intent": "Find the JSX demo that syncs an editable element's HTML with hook state.",
+      "file": "demo/contenteditable.jsx",
+      "qualified_name": "Contenteditable",
+      "name_line": 3,
+      "definition_range": {"start_line": 3, "end_line": 24},
+      "alternatives": []
+    },
+    {
+      "query": "ProfilerDemo",
+      "group": "unique",
+      "intent": "Find the JSX profiler demo that instruments vnode rendering and repeats prime-number work.",
+      "file": "demo/profiler.jsx",
+      "qualified_name": "ProfilerDemo",
+      "name_line": 46,
+      "definition_range": {"start_line": 46, "end_line": 88},
+      "alternatives": []
+    },
+    {
+      "query": "hydrate",
+      "group": "ambiguous",
+      "intent": "Find the core entry point that reuses DOM from server-rendered markup.",
+      "file": "src/render.js",
+      "qualified_name": "hydrate",
+      "name_line": 76,
+      "definition_range": {"start_line": 76, "end_line": 78},
+      "alternatives": [
+        {
+          "file": "compat/src/render.js",
+          "qualified_name": "hydrate",
+          "name_line": 97,
+          "definition_range": {"start_line": 97, "end_line": 102}
+        }
+      ]
+    },
+    {
+      "query": "cloneElement",
+      "group": "ambiguous",
+      "intent": "Find the compatibility wrapper that checks element validity before delegating cloning.",
+      "file": "compat/src/index.js",
+      "qualified_name": "cloneElement",
+      "name_line": 94,
+      "definition_range": {"start_line": 94, "end_line": 97},
+      "alternatives": [
+        {
+          "file": "src/clone-element.js",
+          "qualified_name": "cloneElement",
+          "name_line": 14,
+          "definition_range": {"start_line": 14, "end_line": 48}
+        },
+        {
+          "file": "test/fixtures/preact.js",
+          "qualified_name": "cloneElement",
+          "name_line": 44,
+          "definition_range": {"start_line": 44, "end_line": 50}
+        }
+      ]
+    },
+    {
+      "query": "isValidElement",
+      "group": "ambiguous",
+      "intent": "Find the core vnode validity predicate used by the compatibility layer.",
+      "file": "src/create-element.js",
+      "qualified_name": "isValidElement",
+      "name_line": 96,
+      "definition_range": {"start_line": 96, "end_line": 97},
+      "alternatives": [
+        {
+          "file": "compat/src/index.js",
+          "qualified_name": "isValidElement",
+          "name_line": 59,
+          "definition_range": {"start_line": 59, "end_line": 61}
+        }
+      ]
+    },
+    {
+      "query": "createVNode",
+      "group": "ambiguous",
+      "intent": "Find vnode construction in the JSX runtime, where key and ref are normalized.",
+      "file": "jsx-runtime/src/index.js",
+      "qualified_name": "createVNode",
+      "name_line": 29,
+      "definition_range": {"start_line": 29, "end_line": 79},
+      "alternatives": [
+        {
+          "file": "src/create-element.js",
+          "qualified_name": "createVNode",
+          "name_line": 57,
+          "definition_range": {"start_line": 57, "end_line": 81}
+        }
+      ]
+    },
+    {
+      "query": "createRoot",
+      "group": "ambiguous",
+      "intent": "Find the ESM React client entry point exposing render and unmount.",
+      "file": "compat/client.mjs",
+      "qualified_name": "createRoot",
+      "name_line": 3,
+      "definition_range": {"start_line": 3, "end_line": 14},
+      "alternatives": [
+        {
+          "file": "compat/client.js",
+          "qualified_name": "createRoot",
+          "name_line": 3,
+          "definition_range": {"start_line": 3, "end_line": 14}
+        },
+        {
+          "file": "compat/test/browser/useSyncExternalStore.test.js",
+          "qualified_name": "createRoot",
+          "name_line": 56,
+          "definition_range": {"start_line": 56, "end_line": 62}
+        },
+        {
+          "file": "demo/list.jsx",
+          "qualified_name": "createRoot",
+          "name_line": 6,
+          "definition_range": {"start_line": 6, "end_line": 8}
+        }
+      ]
+    },
+    {
+      "query": "TodoList",
+      "group": "ambiguous",
+      "intent": "Open the interactive JSX todo demo that owns the input and item state.",
+      "file": "demo/todo.jsx",
+      "qualified_name": "TodoList",
+      "name_line": 5,
+      "definition_range": {"start_line": 5, "end_line": 34},
+      "alternatives": [
+        {
+          "file": "hooks/test/browser/errorBoundary.test.js",
+          "qualified_name": "TodoList",
+          "name_line": 163,
+          "definition_range": {"start_line": 163, "end_line": 186}
+        },
+        {
+          "file": "test/browser/render.test.js",
+          "qualified_name": "TodoList",
+          "name_line": 859,
+          "definition_range": {"start_line": 859, "end_line": 892}
+        }
+      ]
+    },
+    {
+      "query": "DevtoolsDemo",
+      "group": "ambiguous",
+      "intent": "Find the JSX demo that exercises custom timed Suspense fallback.",
+      "file": "demo/suspense.jsx",
+      "qualified_name": "DevtoolsDemo",
+      "name_line": 65,
+      "definition_range": {"start_line": 65, "end_line": 97},
+      "alternatives": [
+        {
+          "file": "demo/devtools.jsx",
+          "qualified_name": "DevtoolsDemo",
+          "name_line": 15,
+          "definition_range": {"start_line": 15, "end_line": 34}
+        }
+      ]
+    },
+    {
+      "query": "LazyComp",
+      "group": "ambiguous",
+      "intent": "Find the JSX component loaded by the devtools demo's local lazy wrapper.",
+      "file": "demo/devtools.jsx",
+      "qualified_name": "LazyComp",
+      "name_line": 7,
+      "definition_range": {"start_line": 7, "end_line": 9},
+      "alternatives": [
+        {
+          "file": "compat/test/browser/suspense.test.js",
+          "qualified_name": "LazyComp",
+          "name_line": 76,
+          "definition_range": {"start_line": 76, "end_line": 76}
+        },
+        {
+          "file": "compat/test/browser/suspense.test.js",
+          "qualified_name": "LazyComp",
+          "name_line": 110,
+          "definition_range": {"start_line": 110, "end_line": 110}
+        },
+        {
+          "file": "compat/test/browser/suspense.test.js",
+          "qualified_name": "LazyComp",
+          "name_line": 163,
+          "definition_range": {"start_line": 163, "end_line": 163}
+        },
+        {
+          "file": "compat/test/browser/suspense.test.js",
+          "qualified_name": "LazyComp",
+          "name_line": 226,
+          "definition_range": {"start_line": 226, "end_line": 226}
+        },
+        {
+          "file": "compat/test/browser/suspense.test.js",
+          "qualified_name": "LazyComp",
+          "name_line": 274,
+          "definition_range": {"start_line": 274, "end_line": 274}
+        },
+        {
+          "file": "demo/suspense.jsx",
+          "qualified_name": "LazyComp",
+          "name_line": 11,
+          "definition_range": {"start_line": 11, "end_line": 13}
+        }
+      ]
+    }
+  ]
+}

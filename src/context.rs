@@ -15,7 +15,14 @@ pub struct BlockResult {
 pub fn extract_block(file: &Path, target_line: usize) -> Result<BlockResult> {
     let content =
         std::fs::read_to_string(file).with_context(|| format!("reading {}", file.display()))?;
+    extract_block_from(file, target_line, &content)
+}
 
+pub(crate) fn extract_block_from(
+    file: &Path,
+    target_line: usize,
+    content: &str,
+) -> Result<BlockResult> {
     let all_lines: Vec<&str> = content.lines().collect();
 
     if target_line == 0 || target_line > all_lines.len() {

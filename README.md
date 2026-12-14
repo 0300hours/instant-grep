@@ -35,11 +35,11 @@ Drop-in replacement for `grep`, `cat`, `ls`, `find`, `git status/log/diff` — b
 
 ### vs `ripgrep`
 
-`ripgrep` walks the gitignore tree and opens every candidate file on every query — fast in absolute terms (17–27 ms on a 3 K-file repo), but always proportional to repo size. `ig` builds a sparse trigram index once, then answers in **2.4–8 ms** by mmap'ing the index on each invocation. Median speedup: **2.6×** (measured on an 18 GB monorepo, 5 patterns, hyperfine -N). Match output is **byte-identical** with `rg` — same lines, same counts, same column offsets. The whole point is parity, not approximation.
+`ripgrep` walks the gitignore tree and opens candidate files on each query. `ig` uses a sparse trigram index to narrow the candidates before checking for matches. The [v1.11.0 benchmark](#the-numbers-measured-not-estimated) measured a **2.6× median speedup** with a warm daemon across five patterns on an 18 GB monorepo. File and match counts agreed for all five patterns.
 
 ### vs `rtk` and other agent compressors
 
-`rtk` shells to `ripgrep` on every invocation and post-processes the output. `ig` is the only token compressor that ships its own **persistent on-disk index**, which unlocks two things `rtk` cannot replicate without re-implementing one: **`--top N` BM25 ranking** and **`--semantic` PMI expansion** (synonyms learned from your own codebase, no ML model). On a 21-case benchmark (v2.4.0 vs rtk 0.42.2), ig emits **15.5% fewer total bytes** at identical speed, with **84% fewer bytes** on signature reads and ranked queries.
+`rtk` shells to `ripgrep` on every invocation and post-processes the output. `ig` is the only token compressor that ships its own **persistent on-disk index**, which unlocks two things `rtk` cannot replicate without re-implementing one: **`--top N` BM25 ranking** and **`--semantic` PMI expansion** (synonyms learned from your own codebase, no ML model). On the archived 21-case benchmark (ig v2.3.0 vs rtk 0.42.2), ig emitted **15.5% fewer total bytes** at similar speed, with **84% fewer bytes** on signature reads and ranked queries.
 
 ### RTK compatibility
 
@@ -103,7 +103,8 @@ ig ───── ~/.cache/ig/  (process-per-invocation, mmap'd on every search
 
 ## Release highlights
 
-- **v2.0.0 — daemon removed**. The global Unix-socket daemon, the per-project `notify` watcher, the seal-based push/pull cache-invalidation protocol, and the agent edit-session lock (`ig hold begin/end`) are all gone. Every `ig` command is once again a one-shot process that opens the on-disk index, serves the request, and exits. `ig update` cleans up any leftover `daemon.sock` / `daemon.pid` / `daemon.log` / systemd-user / launchd artifacts from the v1.x install on first run. The trigram engine, BM25 ranking, semantic PMI expansion, and token-compressed CLI surface are unchanged.
+- **v2.5.1 — incremental index refresh**. Use `ig index --changed <path>` for known edits, `ig watch --once .` to detect changes and wait for the refresh before searching, or `ig watch ./src` for continuous updates in a source directory. See [Index management](#index-management) for examples.
+- **v2.0.0 — daemon removed**. This release removed the global Unix-socket daemon, its per-project `notify` watchers, the seal-based cache-invalidation protocol, and the agent edit-session lock (`ig hold begin/end`). Searches returned to one-shot processes that open the on-disk index. `ig update` cleans up legacy daemon artifacts from v1.x installs.
 - **Indexes live in the XDG cache** (`~/.cache/ig/`) since v1.15.0 — your projects stay clean (no `.ig/` folder to gitignore). `find_root` also recognises `package.json`, `Cargo.toml`, `go.mod`, etc., so non-versioned projects no longer scatter stray indexes.
 - **Precision search (v1.17.0+)** — vbyte posting codec + masked n-grams (bloom / loc / zone). Sub-byte filtering before any `read(2)`.
 - **Navigable cache layout (v1.19.0)** — the cache root is organized into `projects/<hash>/`, `by-name/<slug>` symlinks for human inspection, `tee/`, and `manifest.json`. Migration from the pre-v1.19 flat layout is automatic and idempotent on first launch.
@@ -130,9 +131,9 @@ Index: yes
 | What | Result |
 |------|--------|
 | **ig vs ripgrep 14.1.1 — wall time** (v1.11.0, 5 patterns on iautos/apps 18 GB) | **2.2× to 7.8× faster** (median 2.6× faster) |
-| **ig vs ripgrep — match parity** | **5/5 patterns identical** (file count + total matches byte-for-byte) |
-| **Single-query latency** (warm, mmap'd index, iautos/apps) | **2.4–8.1 ms** depending on pattern |
-| **ig vs rtk total bytes** (v2.4.0, 21 cases) | **144 KB vs 171 KB** (ig −15.5%) |
+| **ig vs ripgrep — match parity** | **5/5 patterns** with identical file and match counts |
+| **Single-query latency** (v1.11.0, warm daemon, iautos/apps) | **2.4–8.1 ms** depending on pattern |
+| **ig vs rtk total bytes** (v2.3.0, 21 cases) | **144 KB vs 171 KB** (ig −15.5%) |
 | **ig vs rtk signature reads** | **2.3 KB vs 14.8 KB** (ig −84%) |
 | **ig vs rtk `--top 5`** | **2.5 KB vs 16 KB** (ig −84%, rtk cannot rank) |
 | **ig vs rtk `--semantic`** | **2.3 KB vs 16.4 KB** (ig −86%, rtk has no index) |
@@ -149,6 +150,27 @@ Index: yes
 | **Integration tests** | **63/65 pass** (2 voluntary skips, 0 failures) |
 | **Filter coverage** | **141 rules** across 40 TOML files + 40 dedicated parsers (v2.4.0) |
 
+The table combines recorded results from several releases and workloads. The
+[v1.10.0 archive](https://github.com/0300hours/instant-grep/tree/24869b71c07caaaff63286bd510157ef6d8b4bcc/documentation/public/bench/v1.10.0)
+and [v2.3.0 RTK archive](https://github.com/0300hours/instant-grep/tree/24869b71c07caaaff63286bd510157ef6d8b4bcc/documentation/public/bench/v2.3.0)
+include measured CSVs and summaries. To repeat a byte-count comparison, pipe
+each command's output to `wc -c` on the same checkout with the same tool versions.
+A full replay of the older byte-count suites requires their original command
+lists and inputs.
+
+[benchmarks/benchmark.sh](benchmarks/benchmark.sh) times six built-in search
+patterns. Run it from this repository on Linux or macOS with Bash 4+, Python 3,
+Git, and ripgrep. Pass the Git checkout you want to benchmark.
+
+```bash
+cargo build --release --locked
+PATH="$PWD/target/release:$PATH" bash benchmarks/benchmark.sh --quick --no-grep /path/to/checkout
+```
+
+The script indexes the checkout and writes median timings and output line counts
+to `benchmarks/RESULTS.md`. `--quick` uses 3 runs per case. Omit it for 10.
+Run `cargo test --locked` separately for the current Rust unit and integration tests.
+
 ### ig vs ripgrep 14.1.1 (v1.11.0, iautos/apps 18 GB, warm cache, hyperfine -N)
 
 | pattern             | ig          | rg 14.1.1 | ig faster |
@@ -159,9 +181,33 @@ Index: yes
 | `async function`    | 8.1 ms      | 18.2 ms   | **2.2×**  |
 | `export default`    | 6.9 ms      | 18.0 ms   | **2.6×**  |
 
-`rg` spends ~17–27 ms walking the gitignore tree and opening 3 000 candidate files. `ig`'s trigram filter cuts that to ~50–200 candidates *before* any file is touched — `User: 1.5 ms, System: 1.5 ms` average. Match counts identical on every pattern (no false positives, no missed lines). The numbers above were measured against v1.11.0's daemon hot path; with v2.0.0 the on-disk index is mmap'd per-invocation, adding the page-cache cold-start delta on the first query and matching daemon-hot-path numbers on subsequent queries within the same shell session.
+These are historical timings from the `iautos/apps` snapshot with a warm
+v1.11.0 daemon. The [changelog](CHANGELOG.md#benchmarks--ig-vs-ripgrep-1411-same-workload)
+records the results and warm-cache method. An exact rerun requires the original
+`iautos/apps` snapshot, which was an external checkout, plus comparable hardware,
+[ig v1.11.0](https://github.com/0300hours/instant-grep/commit/db92cd6e59080d0fbcd2a512f442bdbcab6e799d),
+and ripgrep 14.1.1. With the legacy binary, run `ig daemon start .` before
+warming up the queries and `ig daemon stop .` when finished.
 
-> Every number on this page is measured with `wc -c` / `hyperfine` on real commands, on real projects (1,609-file Laravel app, 3,084-file monorepo, 347K-file iautos SaaS). See the [v1.10.0 benchmark artefacts](https://github.com/0300hours/instant-grep/tree/24869b71c07caaaff63286bd510157ef6d8b4bcc/documentation/public/bench/v1.10.0) for the older CSV + per-domain tables.
+For a fresh comparison, put the `ig` and `rg` versions you want to measure on
+`PATH` and install `hyperfine`. From the root of the same checkout for both
+tools, build the index, compare per-file counts, then time the searches.
+
+```bash
+ig index .
+export IG_COMPACT=0 NO_COLOR=1
+pattern='useEffect'
+diff -u \
+  <(ig -c "$pattern" . | LC_ALL=C sort) \
+  <(rg --no-config -c "$pattern" . | sed 's|^\./||' | LC_ALL=C sort) &&
+  hyperfine --warmup 3 --runs 12 -N \
+    "ig '$pattern' ." "rg --no-config --no-heading -n '$pattern' ."
+```
+
+Repeat for each pattern in the table, or choose patterns with matches on your
+checkout. Check that the tools search the same files before comparing timings.
+For v1.11.0 parity checks, use `rg --count-matches` in place of `rg -c` to count
+individual matches. Current `ig -c` and `rg -c` count matching lines.
 
 ## Two-level optimisation
 
@@ -171,7 +217,7 @@ Index: yes
 
 2. **Token compression** — `ig git status` outputs 25 bytes instead of 422. `ig read --plain` is byte-exact with `cat`, or `-s` gives signatures-only (−95% on large code files). `ig ls` produces compact listings. Compact search mode (`IG_COMPACT=1`) caps matches + truncates long lines for −60 to −95% on `grep`/`rg`. A PreToolUse hook rewrites commands transparently — the AI agent never knows the difference.
 
-|              | ripgrep 14.1.1 | ig (mmap'd index) |
+|              | ripgrep 14.1.1 | ig v1.11.0 (warm daemon) |
 | ------------ | -------------- | ----------------- |
 | iautos/apps (3K files, 18 GB) | ~18–27 ms | **~2.4–8 ms** |
 | Approach     | Full scan      | Trigram filter + regex verify on candidates |
@@ -338,6 +384,11 @@ ig --top 10 "pattern" .           # BM25 ranking, keep top 10 by relevance (v1.1
 ig --semantic "error" .           # expand query with PMI-learned synonyms (v1.10.0)
 ```
 
+Multiple search paths are combined within the current project. Missing paths
+and paths outside that project produce an error. Explicit files are read live,
+including ignored files named directly. A search that extends beyond a ready
+index's coverage also runs live and reports `used_index: false` with `--stats`.
+
 ### Compact search mode (v1.8.2+)
 
 Set `IG_COMPACT=1` (or let the PreToolUse hook do it when rewriting `grep`/`rg`) to enable aggressive output compaction:
@@ -361,7 +412,7 @@ Typical gains on real projects: **−60 to −94%** on dense patterns (`rg 'publ
 
 ### BM25 ranking — `--top N` (v1.10.0)
 
-Regex search returns every match in filesystem order. That's fine for a human skimming 20 hits — it's wasteful when there are 2 000 of them and only 5 actually matter. `--top N` scores each matched file with a textbook Okapi BM25 and keeps only the N highest-ranked:
+Search normally lists matching files in path order. With `--top N`, Okapi BM25 scores the matched files and keeps the N highest-ranked.
 
 ```bash
 $ ig --top 5 useState
@@ -372,9 +423,80 @@ apps/.../create-conversational/vehicle-edit-step-dialog.tsx
 …
 ```
 
-Score = `idf · (tf · (k1 + 1)) / (tf + k1 · (1 − b + b · dl / avdl))` with `k1 = 1.5`, `b = 0.75`. `tf` is the match count per file, `dl` is the file byte-size, `avdl` is the mean across matches. Dense hits in short files rank first — the files where the concept is actually implemented, not the files that happen to mention it in a comment.
+Score = `idf · (tf · (k1 + 1)) / (tf + k1 · (1 − b + b · dl / avdl))` with `k1 = 1.5`, `b = 0.75`. `tf` is the match count per file, `dl` is the file byte-size, and `avdl` is the mean across matching files. Dense hits in short files score higher.
 
 On iautos: `ig --top 10 "export default"` returns **743 bytes** of curated hits; `rtk grep "export default"` returns a flat-compressed 19 KB dump. Not better compression — *better content*, because rtk has no index and cannot rank.
+
+### Definitions in search — `--rank code`
+
+Search for a name and return its verified declaration alongside ordinary
+text matches. Ordinary search uses lexical matching, and plain `--top` uses
+BM25. Add `--rank code` to verify declarations with Tree-sitter and promote
+their files before applying the `--top N` file limit. Within each selected
+file, definition lines appear first, with matching calls and other mentions
+still visible.
+
+Save this example as `app.py` in a small project.
+
+```python
+from pathlib import Path
+
+class Catalog:
+    @staticmethod
+    def load(
+        path: Path,
+    ) -> str:
+        return path.read_text(encoding="utf-8")
+
+Catalog.load(Path("settings.toml"))
+```
+
+```bash
+ig search -F -w --top 5 load app.py
+ig search -F -w --top 5 --rank code load app.py
+ig search -F -w --top 5 --rank code --json --stats load app.py
+```
+
+```text
+app.py
+5:    def load( [method definition, lines 4-8]
+--
+10:Catalog.load(Path("settings.toml"))
+```
+
+The annotation identifies the method's full range, starting at its decorator.
+In newline-delimited JSON, the declaration's matching line gains a
+`definitions` array with the name, kind, signature,
+one-based UTF-8 name columns (exclusive end), and inclusive definition lines.
+TypeScript function and method hits and PHP method hits can also include a
+`role` of `signature` or `implementation`. Within a file, implementation hits
+appear before signature hits, and both stay in the results.
+Only exact matches of a declaration's name get this metadata. Use it to locate
+declarations by name. Calls are lexical matches and may refer to a different
+declaration with the same name. See the [supported file types](#syntax-aware-navigation).
+
+Use a case-sensitive literal (`-F`) and a positive `--top`. With `-w`, code
+ranking recognizes Unicode identifiers and JavaScript `$` and `#` names.
+This mode supports full line output and JSON, with no context expansion or
+compact, count-only, file-list, or semantic mode. Search checks a bounded set
+of candidates and reuses fresh entries from `ig watch --syntax-cache` when
+available. It parses on demand otherwise. `--stats` shows cache hits, files
+parsed, and whether the verification budget ran out.
+
+On Django 5.2, warm code ranking put the intended definition first in 75.0%
+of 1,008 runs, compared with 4.2% for plain search, and added 1.19 ms median.
+The [resilience rerun](benchmarks/CODE-RANK-RESILIENCE-RERUN.md) compares
+plain, cold, and warm search across Django, ripgrep, and Redux Toolkit.
+The original [Django benchmark](benchmarks/DJANGO-CODE-RANK.md) and
+[Rust and TypeScript benchmark](benchmarks/RUST-TYPESCRIPT-CODE-RANK.md)
+include per-query results and reproduction steps.
+The [Preact and Cobra benchmarks](benchmarks/JAVASCRIPT-GO-CODE-RANK.md)
+cover JavaScript, JSX, and Go with the same plain, cold, and warm comparison.
+The PHP reports cover [Symfony Console](benchmarks/PHP-CODE-RANK.md),
+[Troy](benchmarks/TROY-PHP-CODE-RANK.md), and the
+[cold-ranking profile](benchmarks/PHP-COLD-RANK-PROFILE.md).
+The [search scope and watcher rerun](benchmarks/SEARCH-SCOPE-BENCHMARK.md)
+compares the updated build across all five repositories.
 
 ### Semantic query expansion — `--semantic` (v1.10.0)
 
@@ -415,6 +537,81 @@ ig ls                             # compact directory listing (-65%)
 ig pack                           # generate .ig/context.md (full project map)
 ig files .                        # list all files (respects .gitignore)
 ig files --compact                # tree-compressed listing (÷300 vs raw)
+```
+
+#### Syntax-aware navigation
+
+In a build with Tree-sitter support, use `--syntax` on a single file with
+`ig symbols`, `ig read -s`, or `ig context`. These commands work on demand
+before you build an index or start a watcher. The binary bundles grammars
+and selects one by file extension, ignoring case. The same languages support
+`--rank code` and the opt-in watcher cache.
+
+| Language | File suffixes |
+| --- | --- |
+| Python | `.py`, `.pyi` |
+| Rust | `.rs` |
+| JavaScript and JSX | `.js`, `.jsx`, `.mjs`, `.cjs` |
+| TypeScript and TSX | `.ts`, `.tsx`, `.mts`, `.cts`, including `.d.ts`, `.d.mts`, `.d.cts` |
+| Go | `.go` |
+| PHP | `.php` |
+
+Use the reported line from the [search example](#definitions-in-search----rank-code)
+to inspect the declaration in `app.py`.
+
+```bash
+ig symbols app.py --syntax --json  # list declarations with their exact locations
+ig read app.py -s --syntax         # skim imports, decorators, and complete headers
+ig context app.py 5 --syntax       # open the method, including its body
+```
+
+In this example, the signature view shows lines 1 and 3–7. Context opens
+lines 4–8, the smallest declaration enclosing the requested line. Without
+`--syntax`, these commands use their ordinary heuristics. They also fall back
+when syntax extraction is unavailable.
+
+Python syntax covers functions, methods, classes, and `type` aliases. Rust
+syntax covers functions, methods, traits, named types, modules, named
+constants and statics, and `macro_rules!` declarations.
+JavaScript and JSX syntax cover functions, classes, methods, and directly
+assigned class and function expressions. TypeScript and TSX also cover interfaces,
+type aliases, enums, and namespaces. Go syntax covers functions, receiver
+methods, named types, and interface methods. PHP syntax covers functions,
+methods, classes, interfaces, traits, enums and enum cases, namespaces,
+properties (including constructor-promoted properties), and constants.
+`read -s --syntax` also includes namespace imports and declaration attributes.
+PHP grouped `use` imports keep their trailing commas and original line numbers.
+
+From a Symfony Console checkout, search for `doRunCommand` and follow the
+declaration in `Application.php`. The syntax commands work before the
+cache is populated. Run the last command to warm it for later searches.
+
+```bash
+ig search -F -w --top 5 --rank code --type php doRunCommand .
+ig symbols Application.php --syntax --json
+ig read Application.php -s --syntax
+ig watch . --once --syntax-cache
+```
+
+##### Test syntax navigation
+
+Run the focused suite natively on Linux or macOS. The tests create temporary
+projects and use the compiled `ig` binary.
+
+```sh
+cargo test --locked --bin ig syntax::
+cargo test --locked --bin ig search::code_rank
+cargo test --locked --test '*syntax*' --test '*code_rank*' \
+  --test typescript_type_search --test search_scope --test search_words
+```
+
+On Windows, start Docker with Linux containers and run this in PowerShell 7.
+The runner mounts the checkout read-only and caches Rust dependencies and
+build output in Docker volumes. Use `-Full` to run the whole Rust suite.
+
+```powershell
+pwsh -NoProfile -File ./scripts/test-python.ps1
+pwsh -NoProfile -File ./scripts/test-python.ps1 -Full
 ```
 
 ### Git proxy
@@ -464,7 +661,8 @@ Equivalent env overrides: `IG_INDEX_MEMORY_MB`, `IG_INDEX_BATCH_SIZE`,
 
 Indexes live in `~/.cache/ig/projects/<hash-of-root>/` (XDG-compliant).
 Set `IG_LOCAL_INDEX=1` to fall back to `<root>/.ig/` for a project, or
-`IG_CACHE_DIR=/path` to relocate the whole cache.
+`IG_CACHE_DIR=/path` to relocate the whole cache. A cache directory nested
+inside a project is excluded from searches, index walks, and watch events.
 
 ```bash
 ig cache-ls                       # list every cached project (size, last_used)
@@ -585,6 +783,38 @@ both values. Small batches update the overlay. An initial build, recovery, or
 compaction can scan the full project. Add `--json` for the same refresh report
 as `ig index --changed`.
 
+#### Cache syntax for a directory
+
+```bash
+ig watch ./src --once --syntax-cache --json   # warm ./src and exit
+ig read src/index/refresh.rs -s --syntax      # reuse its cached ranges
+ig search -F -w --top 5 --rank code --stats refresh_paths src/
+ig watch ./src --syntax-cache                 # keep the cache current while editing
+```
+
+With `--syntax-cache`, the watcher maintains the lexical index and stores
+extracted ranges for supported files in the project cache. It updates those
+ranges as files change and removes entries for files deleted or excluded from
+the watched scope. One-off `--syntax` commands and code ranking reuse cached
+ranges after verifying the current file bytes and the extractor revision.
+A missing or stale entry triggers an on-demand parse. Code ranking does this
+within its verification budget, including with `--no-index`.
+
+With `--once --syntax-cache --json`, the refresh report includes a `syntax`
+object with `updated`, `removed`, and `skipped` counts.
+
+In the optimized Django 5.2 rerun, median command latency across 12 cases
+was **2.65–3.63 ms cached** and **6.85–24.37 ms on demand**, with matching
+output. With a ready lexical index, populating 2,818 entries added **4.61 s**
+median to `watch --once`. An unchanged pass added **302 ms** median. For
+isolated saves to `django/http/request.py`, syntax publication followed
+lexical publication by **6.8 ms** median.
+[Optimized Python benchmark](benchmarks/PYTHON-SYNTAX.md#faster-initial-cache-population)
+
+The other pinned-checkout reports measure the same read and watcher costs.
+[Rust, TypeScript, and TSX on ripgrep and Redux Toolkit](benchmarks/RUST-TYPESCRIPT-SYNTAX.md) ·
+[JavaScript, JSX, and Go on Preact and Cobra](benchmarks/JAVASCRIPT-GO-SYNTAX.md)
+
 ### Update management
 
 `ig update` installs a newer binary when one is available and synchronizes agent
@@ -663,11 +893,11 @@ Since v1.7.0, ig is a **complete standalone solution** for AI agent token optimi
 | ls (5 listings) | 4.3K | 758B | **-83%** |
 | **Total (100 commands)** | **3.7 MB** | **241K** | **-93.5%** |
 
-### ig vs rtk — benchmark (v2.4.0)
+### ig vs rtk — benchmark (v2.3.0)
 
-**21 cases across 6 categories**, run on the instant-grep codebase (~90 Rust source files). ig v2.4.0 vs rtk 0.42.2, Linux x86_64, ripgrep 15.1.0. Full raw data in the [v2.3.0 benchmark artefacts](https://github.com/0300hours/instant-grep/tree/24869b71c07caaaff63286bd510157ef6d8b4bcc/documentation/public/bench/v2.3.0).
+**21 cases across 6 categories**, run on the instant-grep codebase (~90 Rust source files). ig v2.3.0 vs rtk 0.42.2, Linux x86_64, ripgrep 15.1.0. Full raw data in the [v2.3.0 benchmark artefacts](https://github.com/0300hours/instant-grep/tree/24869b71c07caaaff63286bd510157ef6d8b4bcc/documentation/public/bench/v2.3.0).
 
-| Headline | ig 2.4.0 | rtk 0.42.2 |
+| Headline | ig 2.3.0 | rtk 0.42.2 |
 |---|---:|---:|
 | **Total bytes emitted** | **144 KB** | 171 KB |
 | **Total wall time** | **2.3 s** | 2.3 s |
@@ -1010,7 +1240,9 @@ No. `ig "pattern" path` is identical to `rg "pattern" path`. The only thing you 
 - [Cursor — Fast regex search](https://cursor.com/blog/fast-regex-search) — the inspiration
 - [GitHub — The technology behind code search](https://github.blog/engineering/architecture-optimization/the-technology-behind-githubs-new-code-search/)
 - [BurntSushi](https://github.com/BurntSushi) — `regex-syntax`, `ignore`, `memchr`
+- Syntax-aware navigation and code ranking use Tree-sitter and its language grammars. [Tree-sitter project](https://tree-sitter.github.io/tree-sitter/)
 
 ## License
 
-MIT
+[MIT](LICENSE). Run `ig licenses` to print the bundled Tree-sitter notices,
+also available in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).

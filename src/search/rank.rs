@@ -15,7 +15,7 @@
 //! without any ML model. Combined with `--top N`, the agent receives the
 //! K best-ranked files instead of the first K found on disk.
 
-use std::path::Path;
+use std::{cmp::Ordering, path::Path};
 
 use crate::search::matcher::FileMatches;
 
@@ -25,6 +25,15 @@ const B: f32 = 0.75;
 /// Rank results in-place by BM25 score and truncate to `top`.
 /// `root` is the search root used to resolve relative file paths for `stat()`.
 pub fn rank_top(results: &mut Vec<FileMatches>, root: &Path, top: usize) {
+    order_bm25(results, root, |_, _| Ordering::Equal);
+    results.truncate(top);
+}
+
+pub(super) fn order_bm25(
+    results: &mut Vec<FileMatches>,
+    root: &Path,
+    tie_breaker: impl Fn(&FileMatches, &FileMatches) -> Ordering,
+) {
     if results.is_empty() {
         return;
     }
@@ -43,7 +52,7 @@ pub fn rank_top(results: &mut Vec<FileMatches>, root: &Path, top: usize) {
     let idf = ((n - df + 0.5) / (df + 0.5) + 1.0).ln().max(0.01);
     let avdl = lens.iter().sum::<u64>() as f32 / n;
 
-    // Pair each FileMatches with its score, sort, take top N.
+    // Pair each FileMatches with its score before sorting.
     let mut scored: Vec<(f32, FileMatches)> = results
         .drain(..)
         .zip(lens.iter())
@@ -56,8 +65,11 @@ pub fn rank_top(results: &mut Vec<FileMatches>, root: &Path, top: usize) {
         })
         .collect();
 
-    scored.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
-    scored.truncate(top);
+    scored.sort_by(|a, b| {
+        b.0.partial_cmp(&a.0)
+            .unwrap_or(Ordering::Equal)
+            .then_with(|| tie_breaker(&a.1, &b.1))
+    });
 
     *results = scored.into_iter().map(|(_, fm)| fm).collect();
 }

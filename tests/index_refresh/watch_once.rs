@@ -7,8 +7,8 @@ use std::time::Duration;
 use serde_json::{Value, json};
 
 use super::{
-    WatchProcess, assert_indexed, hold_index_lock, ig, project, refresh, search, start_watcher,
-    success, wait_for, wait_for_indexed,
+    WatchProcess, assert_indexed, assert_indexed_with_options, hold_index_lock, ig, project,
+    refresh, search, start_watcher, success, wait_for, wait_for_indexed,
 };
 
 fn start_once(root: &Path, args: &[&str]) -> (WatchProcess, PathBuf) {
@@ -170,7 +170,7 @@ fn removes_files_that_become_ignored_binary_or_oversized() {
         fs::write(root.join(path), &contents).unwrap();
     }
     assert_eq!(report(run_once(root, &args))["mode"], "rebuild");
-    assert_indexed(root, term, &files);
+    assert_indexed_with_options(root, term, &files, &["--max-file-size", "128"]);
 
     fs::write(root.join("src/.ignore"), "ignored.txt\nlater-ignored.txt\n").unwrap();
     fs::write(root.join("src/asset.txt"), format!("{term}\0\n")).unwrap();
@@ -178,11 +178,11 @@ fn removes_files_that_become_ignored_binary_or_oversized() {
     let result = report(run_once(root, &args));
     assert_eq!(result["mode"], "overlay");
     assert_eq!(result["removed"], 3);
-    assert_indexed(root, term, &[]);
+    assert_indexed_with_options(root, term, &[], &["--max-file-size", "128"]);
 
     let relaxed_limit = ["./src", "--max-file-size", "1024", "--json"];
     assert_eq!(report(run_once(root, &relaxed_limit))["mode"], "rebuild");
-    assert_indexed(root, term, &["src/large.txt"]);
+    assert_indexed_with_options(root, term, &["src/large.txt"], &["--max-file-size", "1024"]);
 }
 
 #[test]

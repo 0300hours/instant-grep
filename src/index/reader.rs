@@ -11,7 +11,7 @@ use crate::index::ngram::{
 };
 use crate::index::overlay::OverlayReader;
 use crate::index::postings::{self, DocId};
-use crate::index::publication::Publication;
+use crate::index::publication::{IndexOptions, Publication};
 use crate::index::vbyte::{self, PostingEntry};
 use crate::query::plan::NgramQuery;
 
@@ -52,6 +52,7 @@ pub struct ResolveStats {
 pub struct IndexReader {
     pub metadata: IndexMetadata,
     pub df_table: Option<BigramDfTable>,
+    options: Option<IndexOptions>,
     lexicon: Mmap,
     postings: Mmap,
     table_size: usize,
@@ -126,11 +127,41 @@ impl IndexReader {
         Ok(Self {
             metadata,
             df_table,
+            options: generation.map(|state| state.options),
             lexicon,
             postings,
             table_size,
             overlay,
         })
+    }
+
+    pub(crate) fn covers_search(
+        &self,
+        root: &Path,
+        max_file_size: u64,
+        use_default_excludes: bool,
+    ) -> bool {
+        Path::new(&self.metadata.root) == root
+            && self.options.is_some_and(|options| {
+                options.use_default_excludes == use_default_excludes
+                    && (options.max_file_size == 0
+                        || (max_file_size > 0 && max_file_size <= options.max_file_size))
+            })
+    }
+
+    pub(crate) fn live_paths(&self) -> impl Iterator<Item = &Path> {
+        let base = self
+            .metadata
+            .files
+            .iter()
+            .enumerate()
+            .filter(|(doc_id, _)| !self.is_tombstoned(*doc_id as DocId))
+            .map(|(_, file)| file);
+        let added = self
+            .overlay
+            .iter()
+            .flat_map(|overlay| &overlay.metadata.added_files);
+        base.chain(added).map(|file| Path::new(&file.path))
     }
 
     /// Look up a single n-gram key, merging base + overlay results.

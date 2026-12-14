@@ -4,6 +4,9 @@ use std::path::Path;
 use anyhow::{Context, Result};
 use regex::bytes::Regex;
 
+use crate::syntax::{Family, Grammar};
+use crate::util::is_binary;
+
 /// Configuration for search behavior.
 #[derive(Debug, Clone)]
 pub struct SearchConfig {
@@ -11,6 +14,7 @@ pub struct SearchConfig {
     pub after_context: usize,
     pub count_only: bool,
     pub files_only: bool,
+    pub code_words: bool,
 }
 
 /// A single match within a file.
@@ -46,7 +50,7 @@ pub fn match_file(
         std::fs::read(&full_path).with_context(|| format!("read {}", full_path.display()))?;
     let content = content.as_slice();
 
-    if content.is_empty() {
+    if content.is_empty() || is_binary(content) {
         return Ok(None);
     }
 
@@ -91,9 +95,18 @@ pub fn match_file(
     // ── Full output: collect match byte-ranges first, THEN build line_starts ──
     // This keeps 2 passes for matching files (same as before) but only 1 pass
     // for non-matching files (saves the O(N) line_starts scan on false positives).
+    let javascript_words = config.code_words
+        && Grammar::for_path(Path::new(rel_path)).is_some_and(|grammar| {
+            matches!(grammar.family, Family::JavaScript | Family::TypeScript)
+        });
     let match_positions: Vec<Range<usize>> = regex
         .find_iter(content)
-        .map(|m| m.start()..m.end())
+        .filter(|m| {
+            !javascript_words
+                || (!matches!(content[..m.start()].last(), Some(b'$' | b'#'))
+                    && content.get(m.end()) != Some(&b'$'))
+        })
+        .map(|m| m.range())
         .collect();
 
     if match_positions.is_empty() {
