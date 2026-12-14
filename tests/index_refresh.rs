@@ -53,8 +53,13 @@ fn refresh(root: &Path, paths: &[&str]) -> Value {
 }
 
 fn search(root: &Path, term: &str) -> Vec<Value> {
+    search_with_options(root, term, &[])
+}
+
+fn search_with_options(root: &Path, term: &str, options: &[&str]) -> Vec<Value> {
     let output = ig(root)
         .args(["search", "-F", "-l", "--json", "--stats", term, "."])
+        .args(options)
         .output()
         .unwrap();
     assert!(
@@ -70,7 +75,11 @@ fn search(root: &Path, term: &str) -> Vec<Value> {
 }
 
 fn assert_indexed(root: &Path, term: &str, files: &[&str]) {
-    let mut records = search(root, term);
+    assert_indexed_with_options(root, term, files, &[]);
+}
+
+fn assert_indexed_with_options(root: &Path, term: &str, files: &[&str], options: &[&str]) {
+    let mut records = search_with_options(root, term, options);
     assert_eq!(records.pop().unwrap()["_stats"]["used_index"], true);
     let expected: Vec<_> = files.iter().map(|path| json!({ "file": path })).collect();
     assert_eq!(records, expected);

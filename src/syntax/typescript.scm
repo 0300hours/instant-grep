@@ -15,6 +15,9 @@
   (abstract_class_declaration
     name: (type_identifier) @name
     body: (class_body "{" @header_end) @body)
+  (variable_declarator
+    name: (identifier) @name
+    value: (class body: (class_body "{" @header_end) @body))
 ] @definition.class
 
 [

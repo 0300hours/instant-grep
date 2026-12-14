@@ -154,11 +154,20 @@ fn once_warms_mixed_languages_and_changes_revision_on_tsx_rename() {
             "Enabled",
             3,
         ),
+        (
+            "src/formatter.php",
+            "<?php\n\nfunction formatValue(string $value): string { return $value; }\n",
+            "formatValue",
+            3,
+        ),
     ];
     let file_count = fixtures.len();
     for (path, source, _, _) in fixtures {
         fs::write(root.join(path), source).unwrap();
     }
+    let lexical_only = json_value(ig(root).args(["watch", ".", "--once", "--json"]));
+    assert!(lexical_only.get("syntax").is_none());
+    assert!(!root.join(".ig/syntax").exists());
     assert_eq!(
         watch_once(root, ".")["syntax"],
         json!({"updated":file_count,"removed":0,"skipped":0})
@@ -181,7 +190,7 @@ fn once_warms_mixed_languages_and_changes_revision_on_tsx_rename() {
         .iter()
         .map(|(_, entry)| entry["revision"].to_string())
         .collect();
-    assert_eq!(revisions.len(), 6); // JS and JSX share a parser revision.
+    assert_eq!(revisions.len(), file_count - 1); // JS and JSX share a parser revision.
     fs::rename(root.join("src/logic.ts"), root.join("src/logic.tsx")).unwrap();
     assert_eq!(
         watch_once(root, ".")["syntax"],
@@ -237,6 +246,157 @@ fn once_keeps_lexical_index_on_cache_write_failure_and_repairs_corruption() {
     assert_eq!(watch_once(root, ".")["syntax"]["skipped"], 1);
 }
 
+#[test]
+fn once_replaces_a_previous_javascript_revision_for_unchanged_source() {
+    // JavaScript cache revision from the initial syntax-cache release (89a8382).
+    const PREVIOUS_REVISION: [u8; 32] = [
+        24, 16, 1, 241, 18, 103, 41, 229, 63, 74, 39, 97, 180, 88, 88, 155, 82, 34, 189, 231, 164,
+        246, 232, 197, 129, 126, 94, 241, 57, 239, 123, 248,
+    ];
+    let project = project();
+    let root = project.path();
+    let source = "src/widget.jsx";
+    fs::write(
+        root.join(source),
+        "export function Widget() { return <div class=\"widget\" />; }\n",
+    )
+    .unwrap();
+    watch_once(root, ".");
+    let [entry] = entries(root).try_into().unwrap();
+    let current = fs::read(&entry).unwrap();
+    let mut previous: Value = serde_json::from_slice(&current).unwrap();
+    assert_ne!(previous["revision"], json!(PREVIOUS_REVISION));
+    previous["revision"] = json!(PREVIOUS_REVISION);
+    previous["syntax"]["declarations"] = json!([]);
+    let previous = serde_json::to_vec(&previous).unwrap();
+    fs::write(&entry, &previous).unwrap();
+
+    // The former JavaScript query omitted the declaration containing `class` JSX.
+    assert_eq!(symbol(root, source)["name"], "Widget");
+    assert_eq!(fs::read(&entry).unwrap(), previous);
+
+    let refreshed = watch_once(root, ".");
+    assert_eq!(refreshed["mode"], "unchanged");
+    assert_eq!(
+        refreshed["syntax"],
+        json!({"updated":1,"removed":0,"skipped":0})
+    );
+    assert_eq!(fs::read(&entry).unwrap(), current);
+}
+
+#[cfg(unix)]
+fn unprivileged_ig(root: &Path) -> Command {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt, chown};
+    use std::os::unix::process::CommandExt;
+
+    let mut command = ig(root);
+    if fs::metadata(root).unwrap().uid() == 0 {
+        // The test container runs as root. Exercise real permission errors in the child.
+        let nobody = 65_534;
+        fs::set_permissions(root, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::set_permissions(root.join("src"), fs::Permissions::from_mode(0o755)).unwrap();
+        chown(root.join(".ig"), Some(nobody), Some(nobody)).unwrap();
+        command.uid(nobody).gid(nobody);
+    }
+    command
+}
+
+#[cfg(unix)]
+#[test]
+fn once_skips_an_unreadable_source_and_caches_readable_files() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let project = project();
+    let root = project.path();
+    let blocked = root.join("src/blocked.py");
+    let readable = root.join("src/readable.py");
+    fs::write(&blocked, "def blocked(): pass\n").unwrap();
+    fs::write(&readable, "def readable(): pass\n").unwrap();
+    fs::set_permissions(&blocked, fs::Permissions::from_mode(0o000)).unwrap();
+    fs::set_permissions(&readable, fs::Permissions::from_mode(0o644)).unwrap();
+
+    let output = unprivileged_ig(root)
+        .args(["watch", ".", "--once", "--syntax-cache", "--json"])
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    assert!(
+        stderr
+            .lines()
+            .any(|line| line.contains("warning: skipping syntax source")
+                && line.contains("blocked.py")),
+        "{stderr}"
+    );
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(
+        report["syntax"],
+        json!({"updated":1,"removed":0,"skipped":1})
+    );
+    assert_eq!(entries(root).len(), 1);
+}
+
+#[cfg(unix)]
+#[test]
+fn once_keeps_unreadable_entries_and_refreshes_other_edits_in_a_ready_index() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let project = project();
+    let root = project.path();
+    let blocked = root.join("src/blocked.py");
+    let readable = root.join("src/readable.py");
+    fs::write(&blocked, "def before_block(): pass\n").unwrap();
+    fs::write(&readable, "def before_edit(): pass\n").unwrap();
+    for path in [&blocked, &readable] {
+        fs::set_permissions(path, fs::Permissions::from_mode(0o644)).unwrap();
+    }
+    let initial = json_value(unprivileged_ig(root).args([
+        "watch",
+        ".",
+        "--once",
+        "--syntax-cache",
+        "--json",
+    ]));
+    assert_eq!(initial["mode"], "rebuild");
+    assert_eq!(initial["syntax"]["updated"], 2);
+    let cached = entries(root);
+
+    fs::write(&blocked, "def recovered_after_reading(): pass\n").unwrap();
+    fs::set_permissions(&blocked, fs::Permissions::from_mode(0o000)).unwrap();
+    fs::write(&readable, "def healthy_edit_visible(): pass\n").unwrap();
+    let output = unprivileged_ig(root)
+        .args(["watch", ".", "--once", "--syntax-cache", "--json"])
+        .output()
+        .unwrap();
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{stderr}");
+    assert!(
+        stderr
+            .lines()
+            .any(|line| line.contains("skipping index source") && line.contains("blocked.py")),
+        "{stderr}"
+    );
+    let report: Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(
+        report,
+        json!({"mode":"overlay","updated":1,"removed":0,"syntax":{"updated":1,"removed":0,"skipped":1}})
+    );
+    assert_eq!(entries(root), cached);
+    assert_indexed_file(root, "healthy_edit_visible", "src/readable.py");
+
+    fs::set_permissions(&blocked, fs::Permissions::from_mode(0o644)).unwrap();
+    let recovered = json_value(unprivileged_ig(root).args([
+        "watch",
+        ".",
+        "--once",
+        "--syntax-cache",
+        "--json",
+    ]));
+    assert_eq!(recovered, report);
+    assert_indexed_file(root, "recovered_after_reading", "src/blocked.py");
+    assert_indexed_file(root, "healthy_edit_visible", "src/readable.py");
+}
+
 struct Watcher(Child);
 
 impl Drop for Watcher {
@@ -258,9 +418,9 @@ fn wait_for(log: &Path, mut condition: impl FnMut() -> bool) {
     }
 }
 
-fn start_watcher(root: &Path, log: &Path) -> Watcher {
+fn start_watcher(mut command: Command, log: &Path) -> Watcher {
     let watch = Watcher(
-        ig(root)
+        command
             .args(["watch", ".", "--syntax-cache"])
             .stdout(Stdio::null())
             .stderr(fs::File::create(log).unwrap())
@@ -271,6 +431,208 @@ fn start_watcher(root: &Path, log: &Path) -> Watcher {
         fs::read_to_string(log).unwrap().contains("Watching ")
     });
     watch
+}
+
+#[test]
+fn nested_cache_is_reconciled_and_does_not_wake_the_watcher() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("repo");
+    let nested = root.join("ig-cache");
+    let outside = temp.path().join("outside-cache");
+    fs::create_dir_all(&nested).unwrap();
+    fs::write(root.join("pyproject.toml"), "[project]\nname = 'fixture'\n").unwrap();
+    let source = root.join("app.py");
+    fs::write(&source, "def project_source(): pass\n").unwrap();
+    let artifact = nested.join("artifact.py");
+    fs::write(&artifact, "def formerly_indexed_artifact(): pass\n").unwrap();
+
+    let ig = |cache: &Path| {
+        let mut cmd = command(&root, "ig-cache");
+        cmd.env("IG_CACHE_DIR", cache)
+            .env("IG_AUTO_GC", "0")
+            .env_remove("IG_LOCAL_INDEX");
+        cmd
+    };
+    let once_args = ["watch", ".", "--once", "--syntax-cache", "--json"];
+    assert_eq!(
+        json_value(ig(&outside).args(once_args))["syntax"]["updated"],
+        2
+    );
+    // Reuse the same project index after relocating the XDG cache into the tree.
+    for entry in fs::read_dir(&outside).unwrap() {
+        let entry = entry.unwrap();
+        fs::rename(entry.path(), nested.join(entry.file_name())).unwrap();
+    }
+    let relative_cache = Path::new("ig-cache");
+    let reconciled = json_value(ig(relative_cache).args(once_args));
+    assert_eq!(reconciled["removed"], 1);
+    assert_eq!(
+        reconciled["syntax"],
+        json!({"updated":0,"removed":1,"skipped":1})
+    );
+
+    let log = temp.path().join("watch.log");
+    let _watch = start_watcher(ig(relative_cache), &log);
+    fs::write(&artifact, "def cache_artifact_updated(): pass\n").unwrap();
+    std::thread::sleep(Duration::from_millis(1200));
+    let stderr = fs::read_to_string(&log).unwrap();
+    assert!(!stderr.contains("Refreshed index ("), "{stderr}");
+
+    let name = "healthy_edit_after_cache_activity";
+    fs::write(&source, format!("def {name}(): pass\n")).unwrap();
+    wait_for(&log, || {
+        fs::read_to_string(&log)
+            .unwrap()
+            .contains("Refreshed syntax cache (1 updated, 0 removed)")
+    });
+    let args = ["search", "-F", "-l", "--json", "--stats"];
+    let hits = json_lines(ig(relative_cache).args(args).args([name, "."]));
+    assert_eq!(hits[0], json!({"file":"app.py"}));
+    assert_eq!(hits[1]["_stats"]["used_index"], true);
+    for (scope, live) in [(".", false), (".", true), ("ig-cache/artifact.py", true)] {
+        let mut search = ig(relative_cache);
+        search.args(args);
+        if live {
+            search.args(["--no-index", "--glob", "**/*.py"]);
+        }
+        let miss = search
+            .args(["cache_artifact_updated", scope])
+            .output()
+            .unwrap();
+        assert_eq!(miss.status.code(), Some(1), "{miss:?}");
+        if live {
+            assert!(miss.stdout.is_empty(), "{miss:?}");
+        } else {
+            let stats: Value = serde_json::from_slice(&miss.stdout).unwrap();
+            assert_eq!(stats["_stats"]["used_index"], true);
+        }
+    }
+}
+
+#[test]
+fn cache_root_equal_to_project_keeps_project_sources() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path();
+    fs::write(root.join("pyproject.toml"), "[project]\nname = 'fixture'\n").unwrap();
+    fs::write(root.join("app.py"), "def project_source(): pass\n").unwrap();
+    let report = json_value(
+        command(root, "state")
+            .env("IG_CACHE_DIR", root)
+            .env("IG_AUTO_GC", "0")
+            .env_remove("IG_LOCAL_INDEX")
+            .args(["watch", ".", "--once", "--syntax-cache", "--json"]),
+    );
+    assert_eq!(report["syntax"]["updated"], 1);
+}
+
+#[test]
+fn foreground_watcher_publishes_lexical_edits_while_syntax_retry_waits() {
+    let project = project();
+    let root = project.path();
+    let first = "src/first.py";
+    let second = "src/second.py";
+    fs::write(root.join(first), "def first(): pass\n").unwrap();
+    fs::write(root.join(second), "def second(): pass\n").unwrap();
+    let cache_path = root.join(".ig/syntax");
+    fs::write(&cache_path, "blocks cache directory creation").unwrap();
+
+    let log = root.join(".ig/watch.log");
+    let watch = start_watcher(ig(root), &log);
+    for (batch, (file, name)) in [
+        (first, "changed_first"),
+        (second, "changed_second"),
+        (second, "latest_second"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        fs::write(root.join(file), format!("def {name}(): pass\n")).unwrap();
+        wait_for(&log, || {
+            fs::read_to_string(&log)
+                .unwrap()
+                .matches("Refreshed index (")
+                .count()
+                > batch
+        });
+        assert_indexed_file(root, name, file);
+    }
+    let stderr = fs::read_to_string(&log).unwrap();
+    assert_eq!(
+        stderr.matches("Syntax cache refresh failed").count(),
+        1,
+        "{stderr}"
+    );
+
+    // Only the cache changes here, so recovery cannot depend on another lexical event.
+    fs::remove_file(cache_path).unwrap();
+    wait_for(&log, || {
+        fs::read_to_string(&log)
+            .unwrap()
+            .contains("Refreshed syntax cache (2 updated, 0 removed)")
+    });
+    drop(watch);
+    assert_eq!(
+        watch_once(root, ".")["syntax"],
+        json!({"updated":0,"removed":0,"skipped":2})
+    );
+}
+
+#[test]
+fn foreground_syntax_retry_recreates_index_and_cache_after_gc() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("repo");
+    let cache = temp.path().join("cache");
+    fs::create_dir(&root).unwrap();
+    fs::write(root.join("pyproject.toml"), "[project]\nname = 'fixture'\n").unwrap();
+    fs::write(root.join("app.py"), "def gc_retry_fixture(): pass\n").unwrap();
+    let ig = || {
+        let mut cmd = command(&root, ".");
+        cmd.env("IG_CACHE_DIR", &cache)
+            .env("XDG_CONFIG_HOME", temp.path().join("config"))
+            .env("IG_AUTO_GC", "0")
+            .env_remove("IG_LOCAL_INDEX");
+        cmd
+    };
+    json_value(ig().args(["watch", ".", "--once", "--json"]));
+    let index = fs::read_dir(cache.join("projects"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| path.is_dir())
+        .unwrap();
+    let syntax = index.join("syntax");
+    fs::write(&syntax, "blocks cache directory creation").unwrap();
+
+    let log = temp.path().join("watch.log");
+    let _watch = start_watcher(ig(), &log);
+    assert!(
+        fs::read_to_string(&log)
+            .unwrap()
+            .contains("Syntax cache refresh failed")
+    );
+    wait_for(&log, || {
+        let gc = ig().args(["gc", "--max-size", "1B"]).output().unwrap();
+        assert!(gc.status.success(), "{gc:?}");
+        !index.exists()
+    });
+
+    // The cache is outside the watched directory. Only the retry timer can recover it.
+    wait_for(&log, || {
+        fs::read_to_string(&log)
+            .unwrap()
+            .contains("Refreshed syntax cache (1 updated, 0 removed)")
+    });
+    assert_eq!(fs::read_dir(syntax).unwrap().count(), 1);
+    let hits = json_lines(ig().args([
+        "search",
+        "-F",
+        "-l",
+        "--json",
+        "--stats",
+        "gc_retry_fixture",
+        ".",
+    ]));
+    assert_eq!(hits[0], json!({"file":"app.py"}));
+    assert_eq!(hits[1]["_stats"]["used_index"], true);
 }
 
 #[test]
@@ -285,7 +647,7 @@ fn foreground_watcher_refreshes_search_and_syntax_after_saves_and_restart() {
     )
     .unwrap();
     let log = root.join(".ig/watch.log");
-    let watch = start_watcher(root, &log);
+    let watch = start_watcher(ig(root), &log);
     let [entry] = entries(root).try_into().unwrap();
     let previous = fs::read(&entry).unwrap();
 
@@ -301,6 +663,18 @@ fn foreground_watcher_refreshes_search_and_syntax_after_saves_and_restart() {
     assert_indexed_file(root, "refreshed_name", "src/pkg/app.tsx");
 
     let new_sources = [
+        (
+            "scripts/helper.rs",
+            "pub fn new_rust() -> u32 { 1 }\n",
+            "pub fn updated_rust() -> u32 { 2 }\n",
+            "updated_rust",
+        ),
+        (
+            "scripts/helper.ts",
+            "export function newTypeScript(): number { return 1; }\n",
+            "export function updatedTypeScript(): number { return 2; }\n",
+            "updatedTypeScript",
+        ),
         (
             "scripts/helper.js",
             "export function newHelper() { return 1; }\n",
@@ -318,6 +692,12 @@ fn foreground_watcher_refreshes_search_and_syntax_after_saves_and_restart() {
             "package example\n\nfunc NewGo() int { return 1 }\n",
             "package example\n\nfunc UpdatedGo() int { return 2 }\n",
             "UpdatedGo",
+        ),
+        (
+            "scripts/example.PHP",
+            "<?php\nfunction newPhp(): int { return 1; }\n",
+            "<?php\nfunction updatedPhp(): int { return 2; }\n",
+            "updatedPhp",
         ),
     ];
     for (relative, initial, saved, name) in new_sources {
@@ -368,7 +748,7 @@ fn foreground_watcher_refreshes_search_and_syntax_after_saves_and_restart() {
         "function saved_offline_name() { return <p>Offline</p>; }\n",
     )
     .unwrap();
-    let _watch = start_watcher(root, &log);
+    let _watch = start_watcher(ig(root), &log);
     assert_ne!(fs::read(entry).unwrap(), before_offline_edit);
     assert_indexed_file(root, "saved_offline_name", moved);
 

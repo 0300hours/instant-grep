@@ -168,10 +168,56 @@ fn tsx_bindings_capture_generic_and_named_components_without_render_bodies() {
 }
 
 #[test]
+fn class_expression_symbols_use_the_exported_binding_and_its_ranges() {
+    let root = package_project();
+    let source = concat!(
+        "export const Store = class LocalStore {\n",
+        "  read(): string {\n",
+        "    return '';\n",
+        "  }\n",
+        "};\n",
+    );
+    for file in ["store.ts", "store.tsx"] {
+        fs::write(root.path().join(file), source).unwrap();
+
+        let symbols = ig(root.path(), &["symbols", file]);
+        assert_eq!(
+            names_and_kinds(&symbols),
+            [("Store", "class"), ("read", "method")]
+        );
+        assert_eq!(
+            symbols[0]["name_range"],
+            json!({"line": 1, "start_byte_column": 14, "end_byte_column": 19})
+        );
+        assert_eq!(
+            symbols[0]["definition_range"],
+            json!({"start_line": 1, "end_line": 5})
+        );
+
+        let headers = ig(root.path(), &["read", file, "-s"]);
+        assert_eq!(
+            header_line(&headers, 1),
+            Some("export const Store = class LocalStore {")
+        );
+        assert_eq!(header_line(&headers, 3), None);
+
+        let context = ig(root.path(), &["context", file, "1"]);
+        assert_eq!(context[0]["start"], 1);
+        assert_eq!(context[0]["end"], 5);
+    }
+}
+
+#[test]
 fn typescript_module_and_declaration_suffixes_select_the_typescript_grammar() {
     let root = package_project();
-    for file in ["module.mts", "module.cts", "types.d.ts"] {
-        let source = if file.ends_with(".d.ts") {
+    for file in [
+        "module.mts",
+        "module.cts",
+        "types.d.ts",
+        "types.d.mts",
+        "types.d.cts",
+    ] {
+        let source = if file.starts_with("types.") {
             "declare function convert(value: unknown): number;"
         } else {
             "export function convert(value: unknown) { return <number>value; }"

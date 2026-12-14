@@ -14,8 +14,8 @@ use serde::Serialize;
 
 use crate::index::publication::IndexOptions;
 use crate::index::refresh::{self, RefreshMode, RefreshReport};
-use crate::util::{find_root_or, ig_dir};
-use crate::walk::excluded_directory;
+use crate::util::find_root_or;
+use crate::walk::{excluded_directory, project_cache_exclusions};
 
 mod syntax_cache;
 
@@ -62,11 +62,11 @@ pub(crate) fn run(
     if once {
         let pending = AHashSet::new();
         let selection = refresh::watch_selection(&directory, &pending, true);
-        let index = refresh::refresh_selection(&root, options, selection)
+        let (index, cache_lease) = refresh::refresh_selection_with_lease(&root, options, selection)
             .context("refreshing watch directory")?;
         let syntax = if syntax_cache {
             Some(
-                syntax_cache::refresh(&root, options, selection)
+                syntax_cache::refresh(&root, cache_lease.index_dir(), options, selection)
                     .context("refreshing syntax cache")?,
             )
         } else {
@@ -75,7 +75,10 @@ pub(crate) fn run(
         return Ok(Some(WatchReport { index, syntax }));
     }
 
-    let index_dir = ig_dir(&root);
+    let cache_exclusions: Vec<PathBuf> = project_cache_exclusions(&root, None)
+        .into_iter()
+        .map(|path| root.join(path))
+        .collect();
 
     let (send, events) = mpsc::sync_channel(MAX_QUEUED_EVENTS);
     let overflow = Arc::new(AtomicBool::new(false));
@@ -95,7 +98,9 @@ pub(crate) fn run(
                     .into_iter()
                     .filter(|path| {
                         path.starts_with(&directory)
-                            && !path.starts_with(&index_dir)
+                            && !cache_exclusions
+                                .iter()
+                                .any(|excluded| path.starts_with(excluded))
                             && !excluded(path, &root, options.use_default_excludes)
                     })
                     .collect(),
@@ -181,48 +186,48 @@ fn watch_loop(
         );
         let now = Instant::now();
         let reconcile = overflow.swap(false, Ordering::Relaxed) || now >= reconcile_at;
-        let index_due = reconcile || !pending.is_empty();
         let syntax_retry = syntax_retry_at.is_some_and(|at| now >= at);
-        if !index_due && !syntax_retry {
+        if !reconcile && pending.is_empty() && !syntax_retry {
             continue;
         }
         let selection = refresh::watch_selection(directory, &pending, reconcile);
-        if index_due {
-            match refresh::refresh_selection(root, options, selection) {
-                Ok(report) => {
-                    if started && report.mode != RefreshMode::Unchanged {
-                        eprintln!(
-                            "Refreshed index ({} updated, {} removed)",
-                            report.updated, report.removed
-                        );
-                    }
-                    if reconcile {
-                        reconcile_at = Instant::now() + RECONCILE_INTERVAL;
-                    }
-                    retry = Duration::from_millis(250);
+        // A timer-only syntax retry first checks the lexical publication. If
+        // GC evicted it between batches this recreates it under the same lease.
+        let cache_lease = match refresh::refresh_selection_with_lease(root, options, selection) {
+            Ok((report, lease)) => {
+                if started && report.mode != RefreshMode::Unchanged {
+                    eprintln!(
+                        "Refreshed index ({} updated, {} removed)",
+                        report.updated, report.removed
+                    );
                 }
-                Err(error) => {
-                    eprintln!("Watch refresh failed: {error:#}. Retrying in {retry:?}.");
-                    if reconcile {
-                        overflow.store(true, Ordering::Relaxed);
-                    }
-                    std::thread::sleep(retry);
-                    retry = (retry * 2).min(Duration::from_secs(5));
-                    continue;
+                if reconcile {
+                    reconcile_at = Instant::now() + RECONCILE_INTERVAL;
                 }
+                retry = Duration::from_millis(250);
+                lease
             }
-        }
-        if syntax_cache {
-            let syntax_selection = if syntax_retry {
+            Err(error) => {
+                eprintln!("Watch refresh failed: {error:#}. Retrying in {retry:?}.");
+                if reconcile {
+                    overflow.store(true, Ordering::Relaxed);
+                }
+                std::thread::sleep(retry);
+                retry = (retry * 2).min(Duration::from_secs(5));
+                continue;
+            }
+        };
+        if syntax_cache && syntax_retry_at.is_none_or(|at| Instant::now() >= at) {
+            // Lexical events kept publishing while syntax was waiting. Reconcile
+            // the whole watched directory to catch up with those edits.
+            let syntax_selection = if syntax_retry_at.is_some() {
                 refresh::watch_selection(directory, &pending, true)
             } else {
                 selection
             };
-            match syntax_cache::refresh(root, options, syntax_selection) {
+            match syntax_cache::refresh(root, cache_lease.index_dir(), options, syntax_selection) {
                 Ok(report) => {
-                    if reconcile || syntax_retry {
-                        syntax_retry_at = None;
-                    }
+                    syntax_retry_at = None;
                     if report.updated > 0 || report.removed > 0 {
                         eprintln!(
                             "Refreshed syntax cache ({} updated, {} removed)",

@@ -26,7 +26,8 @@ cargo test --locked --quiet
 } else {
     @'
 cargo test --locked --bin ig syntax::
-cargo test --locked --test python_syntax --test rust_syntax --test typescript_syntax --test javascript_syntax --test go_syntax --test syntax_watch
+cargo test --locked --bin ig search::code_rank
+cargo test --locked --test python_syntax --test rust_syntax --test typescript_syntax --test javascript_syntax --test go_syntax --test php_syntax --test syntax_watch --test python_code_rank --test php_code_rank --test code_rank_languages --test typescript_type_search --test search_scope --test search_words
 '@
 }
 

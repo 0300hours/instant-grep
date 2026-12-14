@@ -42,6 +42,31 @@
   name: (identifier) @name
   ";" @header_end) @definition.module
 
+([
+  (const_item
+    name: (identifier) @name
+    "=" @header_end)
+  (const_item
+    name: (identifier) @name
+    !value
+    ";" @header_end)
+] @definition.const
+  (#not-eq? @name "_"))
+
+[
+  (static_item
+    name: (identifier) @name
+    "=" @header_end)
+  (static_item
+    name: (identifier) @name
+    !value
+    ";" @header_end)
+] @definition.static
+
+(macro_definition
+  name: (identifier) @name
+  ["{" "(" "["] @header_end) @definition.macro
+
 [
   (use_declaration)
   (extern_crate_declaration)

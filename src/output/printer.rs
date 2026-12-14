@@ -7,10 +7,27 @@ use termcolor::{Color, ColorChoice, ColorSpec, StandardStream, WriteColor};
 
 use crate::context::BlockResult;
 use crate::read::ReadResult;
+use crate::search::code_rank::{CodeRankStats, DefinitionHit, FileDefinitions};
 use crate::search::indexed::SearchStats;
 use crate::search::matcher::{FileMatches, LineMatch};
 use crate::smart::{DirAggregate, SmartSummary};
 use crate::symbols::SymbolMatch;
+use crate::syntax::DeclarationRole;
+
+#[derive(serde::Serialize)]
+struct FileLine<'a> {
+    file: &'a str,
+    line: usize,
+    text: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    definitions: Option<&'a [DefinitionHit]>,
+}
+
+#[derive(serde::Serialize)]
+struct ContextLine<'a> {
+    line: usize,
+    text: &'a str,
+}
 
 pub struct Printer {
     stdout: StandardStream,
@@ -51,6 +68,16 @@ impl Printer {
         }
     }
 
+    pub(crate) fn new_code_rank(color: bool, json_mode: bool) -> Self {
+        Self {
+            max_line_len: 0,
+            max_matches_per_file: 0,
+            max_matches_total: 0,
+            compact: false,
+            ..Self::new(color, json_mode)
+        }
+    }
+
     /// Emit a minimal "no matches" notice (compact mode only, non-JSON).
     /// Useful for agents so they distinguish "no results" from "tool crashed".
     pub fn print_no_matches(&mut self, pattern: &str) {
@@ -60,14 +87,15 @@ impl Printer {
         let _ = writeln!(self.stdout, "0 matches for {:?}", pattern);
     }
 
-    pub fn print_file_matches(
+    pub(crate) fn print_file_matches(
         &mut self,
         file_matches: &FileMatches,
         count_only: bool,
         files_only: bool,
+        definitions: Option<&FileDefinitions>,
     ) {
         if self.json_mode {
-            self.print_json(file_matches, count_only, files_only);
+            self.print_json(file_matches, count_only, files_only, definitions);
             return;
         }
 
@@ -137,7 +165,8 @@ impl Printer {
             // Compact mode: skip `--` separators between non-contiguous matches.
             if !self.compact
                 && let Some(prev) = prev_line_num
-                && line_match.line_number > prev + 1
+                && (line_match.line_number > prev + 1
+                    || (definitions.is_some() && line_match.line_number < prev))
             {
                 let _ = self
                     .stdout
@@ -147,13 +176,24 @@ impl Printer {
             }
             prev_line_num = Some(line_match.line_number);
 
-            self.print_line(line_match);
+            let line_definitions = definitions
+                .filter(|_| !line_match.is_context)
+                .and_then(|lines| lines.get(&line_match.line_number))
+                .map(Vec::as_slice)
+                .unwrap_or_default();
+            self.print_line(line_match, line_definitions);
             self.current_file_matches += 1;
             self.total_matches_emitted += 1;
         }
     }
 
-    fn print_json(&mut self, file_matches: &FileMatches, count_only: bool, files_only: bool) {
+    fn print_json(
+        &mut self,
+        file_matches: &FileMatches,
+        count_only: bool,
+        files_only: bool,
+        definitions: Option<&FileDefinitions>,
+    ) {
         if files_only {
             let _ = writeln!(
                 self.stdout,
@@ -178,13 +218,21 @@ impl Printer {
                 continue;
             }
             let line_text = String::from_utf8_lossy(&line_match.line);
-            let _ = writeln!(
-                self.stdout,
-                "{{\"file\":\"{}\",\"line\":{},\"text\":\"{}\"}}",
-                escape_json(&file_matches.path),
-                line_match.line_number,
-                escape_json(&line_text),
-            );
+            self.write_json(&FileLine {
+                file: &file_matches.path,
+                line: line_match.line_number,
+                text: &line_text,
+                definitions: definitions
+                    .and_then(|lines| lines.get(&line_match.line_number))
+                    .filter(|matches| !matches.is_empty())
+                    .map(Vec::as_slice),
+            });
+        }
+    }
+
+    fn write_json(&mut self, value: &impl serde::Serialize) {
+        if let Ok(record) = serde_json::to_string(value) {
+            let _ = writeln!(self.stdout, "{record}");
         }
     }
 
@@ -200,7 +248,7 @@ impl Printer {
         let _ = self.stdout.reset();
     }
 
-    fn print_line(&mut self, line_match: &LineMatch) {
+    fn print_line(&mut self, line_match: &LineMatch, definitions: &[DefinitionHit]) {
         let _ = self
             .stdout
             .set_color(ColorSpec::new().set_fg(Some(Color::Green)));
@@ -230,6 +278,11 @@ impl Printer {
         } else {
             &line_match.line
         };
+        let line = if !definitions.is_empty() {
+            line.strip_suffix(b"\r").unwrap_or(line)
+        } else {
+            line
+        };
         if ranges_adj.is_empty() || line_match.is_context {
             let _ = self.stdout.write_all(line);
         } else {
@@ -256,48 +309,99 @@ impl Printer {
             }
         }
 
+        for definition in definitions {
+            let range = &definition.location.definition_range;
+            let label = match definition.role {
+                Some(DeclarationRole::Signature) => "signature",
+                Some(DeclarationRole::Implementation) => "implementation",
+                None => "definition",
+            };
+            let _ = write!(
+                self.stdout,
+                " [{} {label}, lines {}-{}]",
+                definition.kind, range.start_line, range.end_line,
+            );
+        }
         let _ = writeln!(self.stdout);
     }
 
-    pub fn print_stats(&mut self, stats: &SearchStats) {
+    pub(crate) fn print_stats(
+        &mut self,
+        stats: Option<&SearchStats>,
+        code_rank: Option<&CodeRankStats>,
+    ) {
+        if stats.is_none() && code_rank.is_none() {
+            return;
+        }
         if self.json_mode {
-            if let Some(resolve) = stats.resolve_stats {
-                let _ = writeln!(
-                    self.stdout,
-                    "{{\"_stats\":{{\"candidates\":{},\"total\":{},\"search_ms\":{:.1},\"used_index\":{},\"ngram_leaves\":{},\"raw_postings\":{},\"decoded_postings\":{},\"after_bloom\":{},\"after_intersection\":{},\"after_loc\":{},\"bloom_rejects\":{},\"loc_rejects\":{},\"zone_rejects\":{},\"skip_blocks_used\":{},\"skip_blocks_visited\":{},\"block_mask_rejects\":{}}}}}",
-                    stats.candidate_files,
-                    stats.total_files,
-                    stats.search_duration.as_secs_f64() * 1000.0,
-                    stats.used_index,
-                    resolve.ngram_leaves,
-                    resolve.raw_postings,
-                    resolve.decoded_postings,
-                    resolve.after_bloom,
-                    resolve.after_intersection,
-                    resolve.after_loc,
-                    resolve.bloom_rejects,
-                    resolve.loc_rejects,
-                    resolve.zone_rejects,
-                    resolve.skip_blocks_used,
-                    resolve.skip_blocks_visited,
-                    resolve.block_mask_rejects,
-                );
-            } else {
-                let _ = writeln!(
-                    self.stdout,
-                    "{{\"_stats\":{{\"candidates\":{},\"total\":{},\"search_ms\":{:.1},\"used_index\":{}}}}}",
-                    stats.candidate_files,
-                    stats.total_files,
-                    stats.search_duration.as_secs_f64() * 1000.0,
-                    stats.used_index,
-                );
-            }
+            self.print_json_stats(stats, code_rank);
             return;
         }
 
         let _ = self
             .stdout
             .set_color(ColorSpec::new().set_fg(Some(Color::Yellow)));
+        if let Some(stats) = stats {
+            self.print_index_stats(stats);
+        } else {
+            let _ = writeln!(self.stdout, "\n--- stats ---\nIndex: no (live search)");
+        }
+        if let Some(code_rank) = code_rank {
+            let _ = writeln!(
+                self.stdout,
+                "Code rank: {} cache hits, {} files parsed, budget exhausted: {}",
+                code_rank.cache_hits, code_rank.files_parsed, code_rank.budget_exhausted,
+            );
+        }
+        let _ = self.stdout.reset();
+    }
+
+    fn print_json_stats(&mut self, stats: Option<&SearchStats>, code_rank: Option<&CodeRankStats>) {
+        let code_rank = code_rank
+            .and_then(|rank| serde_json::to_string(rank).ok())
+            .map(|rank| format!(",\"code_rank\":{rank}"))
+            .unwrap_or_default();
+        let Some(stats) = stats else {
+            let _ = writeln!(
+                self.stdout,
+                "{{\"_stats\":{{\"used_index\":false{code_rank}}}}}"
+            );
+            return;
+        };
+        if let Some(resolve) = stats.resolve_stats {
+            let _ = writeln!(
+                self.stdout,
+                "{{\"_stats\":{{\"candidates\":{},\"total\":{},\"search_ms\":{:.1},\"used_index\":{},\"ngram_leaves\":{},\"raw_postings\":{},\"decoded_postings\":{},\"after_bloom\":{},\"after_intersection\":{},\"after_loc\":{},\"bloom_rejects\":{},\"loc_rejects\":{},\"zone_rejects\":{},\"skip_blocks_used\":{},\"skip_blocks_visited\":{},\"block_mask_rejects\":{}{code_rank}}}}}",
+                stats.candidate_files,
+                stats.total_files,
+                stats.search_duration.as_secs_f64() * 1000.0,
+                stats.used_index,
+                resolve.ngram_leaves,
+                resolve.raw_postings,
+                resolve.decoded_postings,
+                resolve.after_bloom,
+                resolve.after_intersection,
+                resolve.after_loc,
+                resolve.bloom_rejects,
+                resolve.loc_rejects,
+                resolve.zone_rejects,
+                resolve.skip_blocks_used,
+                resolve.skip_blocks_visited,
+                resolve.block_mask_rejects,
+            );
+        } else {
+            let _ = writeln!(
+                self.stdout,
+                "{{\"_stats\":{{\"candidates\":{},\"total\":{},\"search_ms\":{:.1},\"used_index\":{}{code_rank}}}}}",
+                stats.candidate_files,
+                stats.total_files,
+                stats.search_duration.as_secs_f64() * 1000.0,
+                stats.used_index,
+            );
+        }
+    }
+
+    fn print_index_stats(&mut self, stats: &SearchStats) {
         let pct = if stats.total_files > 0 {
             (stats.candidate_files as f64 / stats.total_files as f64) * 100.0
         } else {
@@ -334,7 +438,6 @@ impl Printer {
                 resolve.skip_blocks_visited,
             );
         }
-        let _ = self.stdout.reset();
     }
 
     pub fn print_file_list(&mut self, files: &[std::path::PathBuf], root: &std::path::Path) {
@@ -424,21 +527,23 @@ impl Printer {
 
     pub fn print_context(&mut self, block: &BlockResult) {
         if self.json_mode {
-            let lines_json: Vec<String> = block
-                .lines
-                .iter()
-                .map(|(num, text)| {
-                    format!("{{\"line\":{},\"text\":\"{}\"}}", num, escape_json(text))
-                })
-                .collect();
-            let _ = writeln!(
-                self.stdout,
-                "{{\"file\":\"{}\",\"start\":{},\"end\":{},\"lines\":[{}]}}",
-                escape_json(&block.file),
-                block.start,
-                block.end,
-                lines_json.join(","),
-            );
+            #[derive(serde::Serialize)]
+            struct ContextRecord<'a> {
+                file: &'a str,
+                start: usize,
+                end: usize,
+                lines: Vec<ContextLine<'a>>,
+            }
+            self.write_json(&ContextRecord {
+                file: &block.file,
+                start: block.start,
+                end: block.end,
+                lines: block
+                    .lines
+                    .iter()
+                    .map(|(line, text)| ContextLine { line: *line, text })
+                    .collect(),
+            });
             return;
         }
 
@@ -471,14 +576,13 @@ impl Printer {
 
     pub fn print_read(&mut self, result: &ReadResult) {
         if self.json_mode {
-            for (num, line) in &result.lines {
-                let _ = writeln!(
-                    self.stdout,
-                    "{{\"file\":\"{}\",\"line\":{},\"text\":\"{}\"}}",
-                    escape_json(&result.file),
-                    num,
-                    escape_json(line)
-                );
+            for (line, text) in &result.lines {
+                self.write_json(&FileLine {
+                    file: &result.file,
+                    line: *line,
+                    text,
+                    definitions: None,
+                });
             }
             return;
         }

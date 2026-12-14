@@ -33,13 +33,15 @@
 //! Set `IG_LOCAL_INDEX=1` for new projects to force `<root>/.ig/`. Existing
 //! `<root>/.ig/` directories are still recognised for backward compat.
 
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
+use std::{fs, io::Write};
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+
+use crate::index::lock::CacheEviction;
 
 /// Root of the XDG cache for ig.
 pub fn cache_root() -> PathBuf {
@@ -162,6 +164,11 @@ fn is_xdg_entry(cache_dir: &Path) -> bool {
             .unwrap_or(false)
 }
 
+/// Keep the lifecycle lock beside the entry so eviction never unlinks it.
+pub(crate) fn eviction_lock_path(cache_dir: &Path) -> Option<PathBuf> {
+    is_xdg_entry(cache_dir).then(|| cache_dir.with_extension("lock"))
+}
+
 /// Write the cache meta file. Idempotent: preserves `created_at` if present.
 /// No-op for local `<root>/.ig/` indexes — the meta only matters for entries
 /// living under the XDG cache (consumed by `ig gc` and `ig migrate`).
@@ -187,8 +194,7 @@ pub fn write_meta(cache_dir: &Path, root: &Path) -> Result<()> {
         last_used_at: now,
         ig_version: env!("CARGO_PKG_VERSION").to_string(),
     };
-    let body = serde_json::to_string_pretty(&m)?;
-    fs::write(meta_path(cache_dir), body)?;
+    publish_meta(cache_dir, &m)?;
     // Best-effort refresh. The symlink update is incremental (skip if it
     // already points at us), and the manifest rebuild does an atomic
     // tmp+rename so concurrent index builds don't tear it.
@@ -251,6 +257,13 @@ pub fn read_meta(cache_dir: &Path) -> Result<CacheMeta> {
     Ok(serde_json::from_str(&body)?)
 }
 
+fn publish_meta(cache_dir: &Path, meta: &CacheMeta) -> Result<()> {
+    let mut temp = tempfile::NamedTempFile::new_in(cache_dir)?;
+    temp.write_all(&serde_json::to_vec_pretty(meta)?)?;
+    temp.into_temp_path().persist(meta_path(cache_dir))?;
+    Ok(())
+}
+
 /// Touch `last_used_at` without rewriting the rest. Cheap; called from queries.
 /// No-op for local `<root>/.ig/` indexes (no meta to track there).
 pub fn touch(cache_dir: &Path) {
@@ -259,9 +272,7 @@ pub fn touch(cache_dir: &Path) {
     }
     if let Ok(mut m) = read_meta(cache_dir) {
         m.last_used_at = now_secs();
-        if let Ok(body) = serde_json::to_string_pretty(&m) {
-            let _ = fs::write(meta_path(cache_dir), body);
-        }
+        let _ = publish_meta(cache_dir, &m);
     }
 }
 
@@ -346,6 +357,69 @@ pub struct GcReport {
     pub freed_bytes: u64,
 }
 
+#[derive(Clone, Copy)]
+enum EvictionReason {
+    NoMeta,
+    Orphan,
+    Stale,
+    SizeCap,
+}
+
+fn age_eviction(entry: &CacheEntry, now: u64, max_age_days: Option<u64>) -> Option<EvictionReason> {
+    let Some(meta) = &entry.meta else {
+        return Some(EvictionReason::NoMeta);
+    };
+    if !Path::new(&meta.root_path).exists() {
+        return Some(EvictionReason::Orphan);
+    }
+    max_age_days
+        .is_some_and(|days| now.saturating_sub(meta.last_used_at) > days.saturating_mul(86_400))
+        .then_some(EvictionReason::Stale)
+}
+
+fn evict_entry(
+    entry: &CacheEntry,
+    reason: EvictionReason,
+    report: &mut GcReport,
+    dry_run: bool,
+    verbose: bool,
+) -> bool {
+    if !entry.dir.is_dir() || (!dry_run && fs::remove_dir_all(&entry.dir).is_err()) {
+        return false;
+    }
+    let reason = match reason {
+        EvictionReason::NoMeta => {
+            report.orphan_count += 1;
+            "no meta"
+        }
+        EvictionReason::Orphan => {
+            report.orphan_count += 1;
+            "orphan"
+        }
+        EvictionReason::Stale => {
+            report.stale_count += 1;
+            "stale"
+        }
+        EvictionReason::SizeCap => {
+            report.size_pruned_count += 1;
+            "size-cap"
+        }
+    };
+    report.freed_bytes = report.freed_bytes.saturating_add(entry.size_bytes);
+    if verbose {
+        let display_root = entry
+            .meta
+            .as_ref()
+            .map_or("?", |meta| meta.root_path.as_str());
+        eprintln!(
+            "{} {} ({display_root}) [{reason}]",
+            if dry_run { "would remove:" } else { "remove:" },
+            entry.dir.display(),
+        );
+    }
+    true
+}
+
 /// Garbage-collect the XDG cache.
 ///
 /// - Removes entries whose `root_path` no longer exists (orphans).
@@ -369,87 +443,49 @@ fn gc_impl(
 ) -> Result<GcReport> {
     let now = now_secs();
     let mut report = GcReport::default();
-    let entries = list_entries()?;
-    let mut deleted = vec![false; entries.len()];
-    let mut removals: Vec<(usize, &'static str)> = Vec::new();
+    let mut kept = Vec::new();
     let mut remaining_size = 0u64;
 
-    for (idx, entry) in entries.iter().enumerate() {
-        let mut reason: Option<&'static str> = None;
-        match &entry.meta {
-            None => {
-                reason = Some("no meta");
-                report.orphan_count += 1;
-            }
-            Some(m) => {
-                if !Path::new(&m.root_path).exists() {
-                    reason = Some("orphan");
-                    report.orphan_count += 1;
-                } else if let Some(days) = max_age_days {
-                    let age_secs = now.saturating_sub(m.last_used_at);
-                    if age_secs > days * 86_400 {
-                        reason = Some("stale");
-                        report.stale_count += 1;
-                    }
-                }
+    for mut entry in list_entries()? {
+        if age_eviction(&entry, now, max_age_days).is_some()
+            && let Ok(Some(_lock)) = CacheEviction::try_acquire(&entry.dir, dry_run)
+        {
+            // A writer may have published metadata after enumeration.
+            entry.meta = read_meta(&entry.dir).ok();
+            if let Some(reason) = age_eviction(&entry, now, max_age_days)
+                && evict_entry(&entry, reason, &mut report, dry_run, verbose)
+            {
+                continue;
             }
         }
-
-        if let Some(reason) = reason {
-            deleted[idx] = true;
-            report.freed_bytes += entry.size_bytes;
-            removals.push((idx, reason));
-        } else {
-            remaining_size = remaining_size.saturating_add(entry.size_bytes);
-        }
+        remaining_size = remaining_size.saturating_add(entry.size_bytes);
+        kept.push(entry);
     }
 
     if let Some(max_size) = max_size_bytes
         && remaining_size > max_size
     {
-        let mut kept: Vec<usize> = entries
-            .iter()
-            .enumerate()
-            .filter_map(|(idx, _)| (!deleted[idx]).then_some(idx))
-            .collect();
-        kept.sort_by_key(|idx| {
-            entries[*idx]
-                .meta
-                .as_ref()
-                .map(|m| m.last_used_at)
-                .unwrap_or(0)
-        });
-
-        for idx in kept {
+        kept.sort_by_key(|entry| entry.meta.as_ref().map_or(0, |meta| meta.last_used_at));
+        for entry in kept {
             if remaining_size <= max_size {
                 break;
             }
-            deleted[idx] = true;
-            remaining_size = remaining_size.saturating_sub(entries[idx].size_bytes);
-            report.freed_bytes = report.freed_bytes.saturating_add(entries[idx].size_bytes);
-            report.size_pruned_count += 1;
-            removals.push((idx, "size-cap"));
-        }
-    }
-
-    for (idx, reason) in removals {
-        let entry = &entries[idx];
-        if verbose {
-            let display_root = entry
-                .meta
-                .as_ref()
-                .map(|m| m.root_path.clone())
-                .unwrap_or_else(|| "?".to_string());
-            eprintln!(
-                "{} {} ({}) [{}]",
-                if dry_run { "would remove:" } else { "remove:" },
-                entry.dir.display(),
-                display_root,
-                reason,
-            );
-        }
-        if !dry_run {
-            let _ = fs::remove_dir_all(&entry.dir);
+            let Ok(Some(_lock)) = CacheEviction::try_acquire(&entry.dir, dry_run) else {
+                continue;
+            };
+            let last_used = entry.meta.as_ref().map_or(0, |meta| meta.last_used_at);
+            if read_meta(&entry.dir).is_ok_and(|meta| meta.last_used_at > last_used) {
+                continue;
+            }
+            if evict_entry(
+                &entry,
+                EvictionReason::SizeCap,
+                &mut report,
+                dry_run,
+                verbose,
+            ) {
+                remaining_size = remaining_size.saturating_sub(entry.size_bytes);
+            }
         }
     }
 
@@ -1224,5 +1260,87 @@ mod tests {
         assert_eq!(report.size_pruned_count, 1);
         assert!(!old_exists, "least-recently-used entry should be pruned");
         assert!(new_exists, "newest entry should remain");
+    }
+
+    #[test]
+    fn gc_defers_eviction_through_lexical_and_syntax_publication() {
+        use crate::index::lock::IndexLock;
+
+        let _guard = ENV_LOCK.lock().unwrap();
+        let tmp = tempdir().unwrap();
+        let root = tempdir().unwrap();
+        unsafe {
+            std::env::set_var("IG_CACHE_DIR", tmp.path());
+        }
+        let entry = cache_index_dir(root.path());
+        let idle = projects_dir().join("0123456789abcdef");
+        fs::create_dir_all(&idle).unwrap();
+        let writer = IndexLock::acquire(&entry).unwrap();
+        let data = entry.join("postings.bin");
+        fs::write(&data, b"active index").unwrap();
+
+        let first = gc(None, Some(1), false).unwrap();
+        assert_eq!(first.orphan_count, 1);
+        assert_eq!(first.size_pruned_count, 0);
+        assert!(!idle.exists());
+        assert!(data.is_file());
+
+        let syntax_lease = writer.into_cache_lease();
+        assert!(!IndexLock::is_active(&entry));
+        assert_eq!(syntax_lease.index_dir(), entry);
+        assert_eq!(gc(None, Some(1), true).unwrap().orphan_count, 0);
+        assert_eq!(gc(None, Some(1), false).unwrap().orphan_count, 0);
+        assert!(data.is_file());
+        drop(syntax_lease);
+
+        let report = gc(None, None, false).unwrap();
+        let stable_lock = eviction_lock_path(&entry).unwrap();
+        let entries = list_entries().unwrap();
+        unsafe {
+            std::env::remove_var("IG_CACHE_DIR");
+        }
+        assert_eq!(report.orphan_count, 1);
+        assert!(!entry.exists());
+        assert!(stable_lock.is_file());
+        assert!(entries.is_empty());
+    }
+
+    #[test]
+    fn writer_waits_for_eviction_before_recreating_the_entry() {
+        use crate::index::lock::IndexLock;
+        use std::{sync::mpsc, time::Duration};
+
+        let _guard = ENV_LOCK.lock().unwrap();
+        let tmp = tempdir().unwrap();
+        let root = tempdir().unwrap();
+        unsafe {
+            std::env::set_var("IG_CACHE_DIR", tmp.path());
+        }
+        let entry = cache_index_dir(root.path());
+        fs::create_dir_all(&entry).unwrap();
+        let eviction = CacheEviction::try_acquire(&entry, false).unwrap().unwrap();
+        let writer_entry = entry.clone();
+        let (started, start) = mpsc::channel();
+        let (finished, finish) = mpsc::channel();
+        let writer = std::thread::spawn(move || {
+            started.send(()).unwrap();
+            let _lock = IndexLock::acquire(&writer_entry).unwrap();
+            fs::write(writer_entry.join("fresh"), b"new publication").unwrap();
+            finished.send(()).unwrap();
+        });
+        start.recv().unwrap();
+        fs::remove_dir_all(&entry).unwrap();
+        assert_eq!(
+            finish.recv_timeout(Duration::from_millis(150)),
+            Err(mpsc::RecvTimeoutError::Timeout)
+        );
+        assert!(!entry.exists());
+        drop(eviction);
+        finish.recv_timeout(Duration::from_secs(5)).unwrap();
+        writer.join().unwrap();
+        unsafe {
+            std::env::remove_var("IG_CACHE_DIR");
+        }
+        assert_eq!(fs::read(entry.join("fresh")).unwrap(), b"new publication");
     }
 }

@@ -17,6 +17,7 @@ pub(super) fn declaration(
     };
     Some(Declaration {
         kind: kind.to_owned(),
+        role: None,
         name: name.byte_range(),
         extent: item_extent(node),
         header: node.start_byte()..header_end?,

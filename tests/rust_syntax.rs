@@ -36,6 +36,20 @@ pub fn café() { panic!("private"); }
 pub fn r#type() {}
 // fn comment_decoy() {}
 macro_rules! generated { () => { fn macro_decoy() {} } }
+#[cfg(unix)]
+pub(crate) const LIMIT: usize = {
+    8
+};
+static mut COUNTER: usize = 0;
+const _: usize = 0;
+trait Limits {
+    const VALUE: usize;
+}
+unsafe extern "C" {
+    static mut FOREIGN: usize;
+}
+macro_rules! parenthesized ( () => {}; );
+macro_rules! bracketed [ () => {}; ];
 "#;
     fs::write(root.path().join("sample.rs"), source.replace('\n', "\r\n")).unwrap();
 
@@ -55,6 +69,14 @@ macro_rules! generated { () => { fn macro_decoy() {} } }
             ("Alias", "type_alias"),
             ("café", "function"),
             ("r#type", "function"),
+            ("generated", "macro"),
+            ("LIMIT", "const"),
+            ("COUNTER", "static"),
+            ("Limits", "trait"),
+            ("VALUE", "const"),
+            ("FOREIGN", "static"),
+            ("parenthesized", "macro"),
+            ("bracketed", "macro"),
         ]
     );
     assert_eq!(
@@ -93,8 +115,20 @@ macro_rules! generated { () => { fn macro_decoy() {} } }
             (20, "    pub type Alias<T> = Result<T, ()>;"),
             (22, "pub fn café() {"),
             (23, "pub fn r#type() {"),
+            (25, "macro_rules! generated {"),
+            (26, "#[cfg(unix)]"),
+            (27, "pub(crate) const LIMIT: usize ="),
+            (30, "static mut COUNTER: usize ="),
+            (32, "trait Limits {"),
+            (33, "    const VALUE: usize;"),
+            (36, "    static mut FOREIGN: usize;"),
+            (38, "macro_rules! parenthesized ("),
+            (39, "macro_rules! bracketed ["),
         ]
     );
+    let context = ig(root.path(), &["context", "sample.rs", "28"]);
+    assert_eq!(context[0]["start"], 26);
+    assert_eq!(context[0]["end"], 29);
 }
 
 #[test]

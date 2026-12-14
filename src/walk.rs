@@ -6,6 +6,9 @@ use ahash::AHashSet;
 use anyhow::Result;
 use ignore::WalkBuilder;
 
+mod filters;
+pub(crate) use filters::FileFilters;
+
 /// Directories excluded by default (in addition to .gitignore).
 pub const DEFAULT_EXCLUDES: &[&str] = &[
     "node_modules",
@@ -63,40 +66,31 @@ pub fn walk_files(
     type_filter: Option<&str>,
     glob_filter: Option<&str>,
 ) -> Result<Vec<PathBuf>> {
+    let filters = FileFilters::new(root, type_filter, glob_filter)?;
+    walk_filtered_files(root, use_default_excludes, max_file_size, &filters)
+}
+
+pub(crate) fn walk_filtered_files(
+    root: &Path,
+    use_default_excludes: bool,
+    max_file_size: u64,
+    filters: &FileFilters,
+) -> Result<Vec<PathBuf>> {
     let mut builder = project_walker(root);
-
-    // Add type filter if specified
-    if let Some(file_type) = type_filter {
-        let mut types_builder = ignore::types::TypesBuilder::new();
-        types_builder.add_defaults();
-        // Map short aliases to the names the ignore crate recognizes
-        let canonical = match file_type {
-            "rs" => "rust",
-            "ts" => "ts",
-            "js" => "js",
-            "py" => "python",
-            "rb" => "ruby",
-            "yml" => "yaml",
-            "md" => "markdown",
-            "sh" => "sh",
-            other => other,
-        };
-        types_builder.select(canonical);
-        if let Ok(types) = types_builder.build() {
-            builder.types(types);
-        }
+    if let Some(glob) = filters.glob() {
+        builder.overrides(glob.clone());
     }
 
-    // Add glob filter if specified
-    if let Some(glob) = glob_filter {
-        let mut overrides = ignore::overrides::OverrideBuilder::new(root);
-        let _ = overrides.add(glob);
-        if let Ok(ov) = overrides.build() {
-            builder.overrides(ov);
-        }
-    }
-
-    collect_files(builder, use_default_excludes, max_file_size, None)
+    let mut paths = collect_files(
+        builder,
+        use_default_excludes,
+        max_file_size,
+        filters.cache_paths(root),
+        None,
+    )?;
+    // Overrides can bypass the walker's type matcher, so apply types independently.
+    filters.retain_types(&mut paths);
+    Ok(paths)
 }
 
 pub(crate) enum IndexWalk {
@@ -117,8 +111,51 @@ pub(crate) fn walk_index_files(
         project_walker(root),
         use_default_excludes,
         max_file_size,
-        Some((index_dir.to_path_buf(), selection)),
+        project_cache_exclusions(root, Some(index_dir))
+            .into_iter()
+            .map(|path| root.join(path))
+            .collect(),
+        Some(selection),
     )
+}
+
+/// Internal cache paths relative to the project root.
+pub(crate) fn project_cache_exclusions(root: &Path, index_dir: Option<&Path>) -> Vec<PathBuf> {
+    let (Ok(root), Ok(cache_root)) = (
+        root.canonicalize(),
+        crate::cache::cache_root().canonicalize(),
+    ) else {
+        return Vec::new();
+    };
+    if let Ok(nested) = cache_root.strip_prefix(&root)
+        && !nested.as_os_str().is_empty()
+    {
+        return vec![nested.to_path_buf()];
+    }
+    if !root.starts_with(&cache_root) {
+        return Vec::new();
+    }
+
+    // Never exclude the project itself if it doubles as the cache root. The
+    // index and its sibling lock can still be excluded when in scope.
+    let resolved;
+    let index_dir = match index_dir {
+        Some(index_dir) => index_dir,
+        None => {
+            resolved = crate::util::ig_dir(&root);
+            &resolved
+        }
+    };
+    let Some(parent) = index_dir.parent().and_then(|dir| dir.canonicalize().ok()) else {
+        return Vec::new();
+    };
+    let Ok(parent) = parent.strip_prefix(&root) else {
+        return Vec::new();
+    };
+    std::iter::once(index_dir.to_path_buf())
+        .chain(crate::cache::eviction_lock_path(index_dir))
+        .filter_map(|path| path.file_name().map(|name| parent.join(name)))
+        .collect()
 }
 
 pub(crate) fn excluded_directory(name: &OsStr, use_default_excludes: bool) -> bool {
@@ -140,24 +177,28 @@ fn collect_files(
     mut builder: WalkBuilder,
     use_default_excludes: bool,
     max_file_size: u64,
-    selection: Option<(PathBuf, IndexWalk)>,
+    cache_paths: Vec<PathBuf>,
+    selection: Option<IndexWalk>,
 ) -> Result<Vec<PathBuf>> {
     let report_io_errors = selection.is_some();
     builder.filter_entry(move |entry| {
+        if cache_paths
+            .iter()
+            .any(|path| entry.path().starts_with(path))
+        {
+            return false;
+        }
         if entry.file_type().map(|t| t.is_dir()).unwrap_or(false)
             && let Some(name) = entry.path().file_name()
             && excluded_directory(name, use_default_excludes)
         {
             return false;
         }
-        selection.as_ref().is_none_or(|(index_dir, selection)| {
-            !entry.path().starts_with(index_dir)
-                && match selection {
-                    IndexWalk::Directory(dir) => {
-                        entry.path().starts_with(dir) || dir.starts_with(entry.path())
-                    }
-                    IndexWalk::Paths(paths) => paths.contains(entry.path()),
-                }
+        selection.as_ref().is_none_or(|selection| match selection {
+            IndexWalk::Directory(dir) => {
+                entry.path().starts_with(dir) || dir.starts_with(entry.path())
+            }
+            IndexWalk::Paths(paths) => paths.contains(entry.path()),
         })
     });
 

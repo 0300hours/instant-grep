@@ -6,7 +6,7 @@ use ahash::{AHashMap, AHashSet};
 use anyhow::{Context, Result, ensure};
 use serde::Serialize;
 
-use super::lock::IndexLock;
+use super::lock::{CacheLease, IndexLock};
 use super::metadata::{IndexMetadata, IndexedFile};
 use super::overlay::{self, ChangedFileEntry};
 use super::publication::{IndexOptions, Publication};
@@ -116,15 +116,23 @@ pub(crate) fn refresh_selection(
     options: IndexOptions,
     selection: Selection<'_>,
 ) -> Result<RefreshReport> {
+    refresh_selection_with_lease(root, options, selection).map(|(report, _lease)| report)
+}
+
+pub(crate) fn refresh_selection_with_lease(
+    root: &Path,
+    options: IndexOptions,
+    selection: Selection<'_>,
+) -> Result<(RefreshReport, CacheLease)> {
     let index_dir = ig_dir(root);
-    let _lock = IndexLock::acquire(&index_dir)?;
+    let lock = IndexLock::acquire(&index_dir)?;
     let (_, report) = under_lock(root, &index_dir, options, selection, false)?;
     if report.mode == RefreshMode::Unchanged {
         crate::cache::touch(&index_dir);
     } else {
         let _ = crate::cache::write_meta(&index_dir, root);
     }
-    Ok(report)
+    Ok((report, lock.into_cache_lease()))
 }
 
 fn normalize(root: &Path, path: &Path) -> Result<PathBuf> {
@@ -324,59 +332,40 @@ fn collect_changes(
     let mut patch = Patch::default();
     for path in &candidates {
         let relative = path.strip_prefix(root)?.to_string_lossy();
-        let previous = live.get(relative.as_ref());
-        let metadata = match fs::symlink_metadata(path) {
-            Ok(metadata) => metadata,
-            Err(error) if error.kind() == ErrorKind::NotFound => continue,
-            Err(error) => return Err(error).with_context(|| format!("stat {}", path.display())),
-        };
-        let mtime = mtime_nanos(metadata.modified()?).unwrap_or(0);
-        let size = metadata.len();
-        if !metadata.is_file() || (options.max_file_size != 0 && size > options.max_file_size) {
-            continue;
-        }
-        if !selection.reported(path)
-            && previous.is_some_and(|file| file.mtime == mtime && file.size == size)
-        {
-            seen.insert(relative);
-            continue;
-        }
-
-        // Read a prefix first so large excluded binaries do not cause compaction.
-        let mut file = File::open(path).with_context(|| format!("open {}", path.display()))?;
-        let mut bytes = Vec::new();
-        (&mut file)
-            .take(crate::util::BINARY_CHECK_LEN as u64)
-            .read_to_end(&mut bytes)?;
-        if is_binary(&bytes) {
-            continue;
-        }
-        let budget = crate::config::index_memory_budget_bytes() as u64;
-        if size > budget {
-            return Ok(None);
-        }
-        let remaining = size.saturating_sub(bytes.len() as u64);
-        file.take(remaining + 1).read_to_end(&mut bytes)?;
-        ensure!(
-            bytes.len() as u64 == size,
-            "{} changed while being indexed",
-            path.display()
-        );
-        let after =
-            fs::metadata(path).with_context(|| format!("stat {} after reading", path.display()))?;
-        ensure!(
-            after.len() == size && after.modified()? == metadata.modified()?,
-            "{} changed while being indexed",
-            path.display()
-        );
-        patch.updated.push((
-            relative.to_string(),
-            size,
-            mtime,
-            index_ngrams(&bytes, index.df_table.as_ref()),
-        ));
-        if patch.exceeds_budget() {
-            return Ok(None);
+        let previous = live.get(relative.as_ref()).copied();
+        match inspect_source(
+            path,
+            options.max_file_size,
+            selection.reported(path),
+            previous,
+        ) {
+            Ok(FileRefresh::Unchanged) => {}
+            Ok(FileRefresh::Excluded) => continue,
+            Ok(FileRefresh::Rebuild) => return Ok(None),
+            Ok(FileRefresh::Changed { size, mtime, bytes }) => {
+                patch.updated.push((
+                    relative.to_string(),
+                    size,
+                    mtime,
+                    index_ngrams(&bytes, index.df_table.as_ref()),
+                ));
+                if patch.exceeds_budget() {
+                    return Ok(None);
+                }
+            }
+            Err(error)
+                if error
+                    .downcast_ref::<std::io::Error>()
+                    .is_some_and(|io| io.kind() == ErrorKind::PermissionDenied) =>
+            {
+                // Keep any previous postings so a temporarily unreadable path
+                // stays eligible for another refresh once access is restored.
+                eprintln!(
+                    "warning: skipping index source {}: {error:#}",
+                    path.display()
+                );
+            }
+            Err(error) => return Err(error),
         }
         seen.insert(relative);
     }
@@ -387,6 +376,66 @@ fn collect_changes(
         }
     }
     Ok((!patch.exceeds_budget()).then_some(patch))
+}
+
+enum FileRefresh {
+    Unchanged,
+    Excluded,
+    Rebuild,
+    Changed {
+        size: u64,
+        mtime: u64,
+        bytes: Vec<u8>,
+    },
+}
+
+fn inspect_source(
+    path: &Path,
+    max_file_size: u64,
+    reported: bool,
+    previous: Option<&IndexedFile>,
+) -> Result<FileRefresh> {
+    let metadata = match fs::symlink_metadata(path) {
+        Ok(metadata) => metadata,
+        Err(error) if error.kind() == ErrorKind::NotFound => return Ok(FileRefresh::Excluded),
+        Err(error) => return Err(error).with_context(|| format!("stat {}", path.display())),
+    };
+    let mtime = mtime_nanos(metadata.modified()?).unwrap_or(0);
+    let size = metadata.len();
+    if !metadata.is_file() || (max_file_size != 0 && size > max_file_size) {
+        return Ok(FileRefresh::Excluded);
+    }
+    if !reported && previous.is_some_and(|file| file.mtime == mtime && file.size == size) {
+        return Ok(FileRefresh::Unchanged);
+    }
+
+    // Read a prefix first so large excluded binaries do not cause compaction.
+    let mut file = File::open(path).with_context(|| format!("open {}", path.display()))?;
+    let mut bytes = Vec::new();
+    (&mut file)
+        .take(crate::util::BINARY_CHECK_LEN as u64)
+        .read_to_end(&mut bytes)?;
+    if is_binary(&bytes) {
+        return Ok(FileRefresh::Excluded);
+    }
+    if size > crate::config::index_memory_budget_bytes() as u64 {
+        return Ok(FileRefresh::Rebuild);
+    }
+    let remaining = size.saturating_sub(bytes.len() as u64);
+    file.take(remaining + 1).read_to_end(&mut bytes)?;
+    ensure!(
+        bytes.len() as u64 == size,
+        "{} changed while being indexed",
+        path.display()
+    );
+    let after =
+        fs::metadata(path).with_context(|| format!("stat {} after reading", path.display()))?;
+    ensure!(
+        after.len() == size && after.modified()? == metadata.modified()?,
+        "{} changed while being indexed",
+        path.display()
+    );
+    Ok(FileRefresh::Changed { size, mtime, bytes })
 }
 
 fn rebuild(

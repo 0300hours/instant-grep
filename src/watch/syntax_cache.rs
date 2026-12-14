@@ -1,3 +1,4 @@
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use ahash::AHashSet;
@@ -7,7 +8,6 @@ use serde::Serialize;
 use crate::index::publication::IndexOptions;
 use crate::index::refresh::Selection;
 use crate::syntax::{self, Grammar, cache::Cache};
-use crate::util::ig_dir;
 use crate::walk::walk_index_files;
 
 #[derive(Default, Serialize)]
@@ -19,14 +19,14 @@ pub(crate) struct SyntaxRefreshReport {
 
 pub(super) fn refresh(
     root: &Path,
+    index_dir: &Path,
     options: IndexOptions,
     selection: Selection<'_>,
 ) -> Result<SyntaxRefreshReport> {
-    let index_dir = ig_dir(root);
-    let cache = Cache::open(&index_dir);
+    let cache = Cache::open(index_dir);
     let files = walk_index_files(
         root,
-        &index_dir,
+        index_dir,
         options.use_default_excludes,
         options.max_file_size,
         selection.walk(root),
@@ -54,9 +54,19 @@ pub(super) fn refresh(
             continue;
         };
         let relative = file.strip_prefix(root)?;
-        let Some(source) = syntax::read_source(file, options.max_file_size)
-            .with_context(|| format!("read syntax source {}", file.display()))?
-        else {
+        let source = match syntax::read_source(file, options.max_file_size) {
+            Err(error) if error.kind() == ErrorKind::PermissionDenied => {
+                eprintln!(
+                    "warning: skipping syntax source {}: {error}",
+                    file.display()
+                );
+                // Readers validate the bytes before using any previous entry.
+                live.insert(relative);
+                None
+            }
+            result => result.with_context(|| format!("read syntax source {}", file.display()))?,
+        };
+        let Some(source) = source else {
             report.skipped += 1;
             continue;
         };

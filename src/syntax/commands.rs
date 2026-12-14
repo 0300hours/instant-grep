@@ -19,19 +19,57 @@ impl Source {
         let grammar = Grammar::for_path(path)?;
         let file = path.canonicalize().ok()?;
         let content = read_source(&file, max_file_size).ok()??;
-        // A symlink can request a different grammar from the one cached for its target.
-        let syntax = Grammar::for_path(&file)
-            .filter(|target| std::ptr::eq(*target, grammar))
-            .and_then(|_| cached(&file, &content))
-            .or_else(|| extract(grammar, &content))?;
+        let syntax = cached(&file, grammar, &content).or_else(|| extract(grammar, &content))?;
+        Some(Self::new(content, syntax))
+    }
+
+    pub(crate) fn new(content: String, syntax: Syntax) -> Self {
         let line_offsets = std::iter::once(0)
             .chain(content.match_indices('\n').map(|(offset, _)| offset + 1))
             .collect();
-        Some(Self {
+        Self {
             content,
             syntax,
             line_offsets,
-        })
+        }
+    }
+
+    pub(crate) fn declarations(&self) -> &[Declaration] {
+        &self.syntax.declarations
+    }
+
+    pub(crate) fn verified_line_start(&self, line: usize, expected: &[u8]) -> Option<usize> {
+        let start = *self.line_offsets.get(line.checked_sub(1)?)?;
+        // Match search's line bytes, including CR in CRLF files.
+        let end = self
+            .line_offsets
+            .get(line)
+            .map_or(self.content.len(), |next| next - 1);
+        (self.content.as_bytes().get(start..end) == Some(expected)).then_some(start)
+    }
+
+    pub(crate) fn declaration_details(
+        &self,
+        declaration: &Declaration,
+    ) -> (String, SyntaxLocation) {
+        let name = &declaration.name;
+        let line = self.line_at(name.start);
+        let line_start = self.line_offsets[line - 1];
+        let signature = self.content[declaration.header.clone()]
+            .lines()
+            .map(str::trim)
+            .collect::<Vec<_>>()
+            .join(" ");
+        let location = SyntaxLocation {
+            name: self.content[name.clone()].to_owned(),
+            name_range: NameRange {
+                line,
+                start_byte_column: name.start - line_start + 1,
+                end_byte_column: name.end - line_start + 1,
+            },
+            definition_range: self.definition_range(declaration),
+        };
+        (signature_preview(signature), location)
     }
 
     pub(crate) fn symbols(&self, file: &Path) -> Vec<SymbolMatch> {
@@ -40,28 +78,13 @@ impl Source {
             .declarations
             .iter()
             .map(|declaration| {
-                let name = &declaration.name;
-                let line = self.line_at(name.start);
-                let line_start = self.line_offsets[line - 1];
-                let signature = self.content[declaration.header.clone()]
-                    .lines()
-                    .map(str::trim)
-                    .collect::<Vec<_>>()
-                    .join(" ");
+                let (signature, location) = self.declaration_details(declaration);
                 SymbolMatch {
                     file: file.clone().into_owned(),
-                    line,
+                    line: location.name_range.line,
                     kind: declaration.kind.clone(),
-                    signature: signature_preview(signature),
-                    location: Some(SyntaxLocation {
-                        name: self.content[name.clone()].to_owned(),
-                        name_range: NameRange {
-                            line,
-                            start_byte_column: name.start - line_start + 1,
-                            end_byte_column: name.end - line_start + 1,
-                        },
-                        definition_range: self.definition_range(declaration),
-                    }),
+                    signature,
+                    location: Some(location),
                 }
             })
             .collect()
@@ -145,7 +168,7 @@ impl Source {
         }
     }
 
-    fn line_at(&self, byte: usize) -> usize {
+    pub(crate) fn line_at(&self, byte: usize) -> usize {
         self.line_offsets.partition_point(|offset| *offset <= byte)
     }
 }
@@ -156,7 +179,11 @@ fn numbered_lines(text: &str, start: usize) -> impl Iterator<Item = (usize, Stri
         .map(move |(offset, line)| (start + offset, line.to_owned()))
 }
 
-fn cached(file: &Path, content: &str) -> Option<Syntax> {
+pub(crate) fn cached(file: &Path, grammar: &Grammar, content: &str) -> Option<Syntax> {
+    // A symlink can request a different grammar from the one cached for its target.
+    if !std::ptr::eq(Grammar::for_path(file)?, grammar) {
+        return None;
+    }
     // Watch roots can depend on where the watcher was started when there are
     // no project markers. Any ancestor's entry can be verified against the file.
     let home = dirs::home_dir();
@@ -182,12 +209,13 @@ mod tests {
         let source = "def example(): pass\n";
         std::fs::create_dir(root.join("src")).unwrap();
         std::fs::write(&file, source).unwrap();
-        let syntax = extract(Grammar::for_path(&file).unwrap(), source).unwrap();
+        let grammar = Grammar::for_path(&file).unwrap();
+        let syntax = extract(grammar, source).unwrap();
         cache::Cache::open(&root.join(".ig"))
             .store(relative, source, &syntax)
             .unwrap();
 
-        assert_eq!(cached(&file, source), Some(syntax));
-        assert!(cached(&file, "def changed(): pass\n").is_none());
+        assert_eq!(cached(&file, grammar, source), Some(syntax));
+        assert!(cached(&file, grammar, "def changed(): pass\n").is_none());
     }
 }

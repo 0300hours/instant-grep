@@ -87,6 +87,7 @@ use index::writer;
 use output::printer::Printer;
 use search::indexed;
 use search::matcher::SearchConfig;
+use search::scope::SearchPaths;
 use util::{find_root, ig_dir};
 use walk::DEFAULT_MAX_FILE_SIZE;
 
@@ -162,6 +163,7 @@ fn main() -> Result<()> {
     let no_default_excludes = cli.no_default_excludes;
     let max_file_size = cli.max_file_size;
     let top = cli.top;
+    let code_rank = matches!(cli.rank, Some(cli::SearchRank::Code));
     let semantic = cli.semantic;
 
     // TODO (PR #2+): thread `run_opts` (especially `ultra_compact`) into
@@ -190,6 +192,7 @@ fn main() -> Result<()> {
                 no_default_excludes,
                 max_file_size,
                 top,
+                code_rank,
                 semantic,
                 run_opts,
             }));
@@ -1232,6 +1235,7 @@ fn main() -> Result<()> {
                     no_default_excludes,
                     max_file_size,
                     top,
+                    code_rank,
                     semantic,
                     run_opts,
                 }));
@@ -1271,6 +1275,7 @@ struct SearchOpts<'a> {
     no_default_excludes: bool,
     max_file_size: Option<u64>,
     top: Option<usize>,
+    code_rank: bool,
     semantic: bool,
     run_opts: RunOptions,
 }
@@ -1284,14 +1289,25 @@ fn is_plain_word(s: &str) -> bool {
 }
 
 /// Transform pattern based on -w and -F flags.
-fn prepare_pattern(pattern: &str, word_regexp: bool, fixed_strings: bool) -> String {
+fn prepare_pattern(
+    pattern: &str,
+    word_regexp: bool,
+    fixed_strings: bool,
+    code_rank: bool,
+) -> String {
     let mut p = if fixed_strings {
         regex::escape(pattern)
     } else {
         pattern.to_string()
     };
     if word_regexp {
-        p = format!(r"\b{}\b", p);
+        p = if code_rank {
+            // Half-boundaries check the surrounding text, even when the
+            // identifier itself begins with punctuation such as `#` or `$`.
+            format!(r"(?u:\b{{start-half}}){p}(?u:\b{{end-half}})")
+        } else {
+            format!(r"\b(?:{p})\b")
+        };
     }
     p
 }
@@ -1319,9 +1335,28 @@ fn do_search(opts: &SearchOpts) -> Result<bool> {
     if opts.pattern.is_empty() {
         anyhow::bail!("empty pattern — provide a search term");
     }
+    if opts.code_rank {
+        anyhow::ensure!(
+            opts.fixed_strings && opts.top.is_some_and(|n| n > 0),
+            "--rank code requires -F and a positive --top N"
+        );
+        anyhow::ensure!(
+            !opts.ignore_case && !opts.semantic,
+            "--rank code requires case-sensitive literal matching; remove -i or --semantic"
+        );
+        anyhow::ensure!(
+            !opts.count
+                && !opts.files_with_matches
+                && !opts.compact
+                && opts
+                    .context
+                    .unwrap_or(opts.before_context.max(opts.after_context))
+                    == 0,
+            "--rank code requires full matching lines; remove -c, -l, --compact, or -A/-B/-C"
+        );
+    }
 
-    // Resolve paths: detect single-file, directory prefixes, or default to cwd
-    let (root, path_filters) = resolve_root_and_filters(opts.paths);
+    let (root, search_paths) = SearchPaths::resolve(opts.paths)?;
 
     // Guard: refuse to search from $HOME or system roots if no index exists
     // (would brute-force-walk Docker volumes, mail spools, /System/Library, …
@@ -1333,7 +1368,12 @@ fn do_search(opts: &SearchOpts) -> Result<bool> {
     }
 
     // Base pattern from -w / -F flags.
-    let base_pattern = prepare_pattern(opts.pattern, opts.word_regexp, opts.fixed_strings);
+    let base_pattern = prepare_pattern(
+        opts.pattern,
+        opts.word_regexp,
+        opts.fixed_strings,
+        opts.code_rank,
+    );
 
     // Optional semantic expansion: rewrite single-word literal queries as
     // `\b(pattern|neigh1|neigh2|…)\b` using learned PMI co-occurrences.
@@ -1377,70 +1417,35 @@ fn do_search(opts: &SearchOpts) -> Result<bool> {
         after_context: after,
         count_only: opts.count,
         files_only: opts.files_with_matches,
+        code_words: opts.code_rank && opts.word_regexp,
     };
     let max_size = opts.max_file_size.unwrap_or(DEFAULT_MAX_FILE_SIZE);
     let use_excludes = !opts.no_default_excludes;
 
-    let use_color = util::use_color(opts.json);
-
-    if opts.no_index {
-        let mut results = search::fallback::search_brute_force(
+    let search_live = || {
+        search::fallback::search_brute_force(
             &root,
             pattern,
             opts.ignore_case,
             &config,
             opts.file_type,
             opts.glob,
-            &path_filters,
+            &search_paths,
             max_size,
             use_excludes,
-        )?;
-        if let Some(n) = opts.top {
-            search::rank::rank_top(&mut results, &root, n);
-        }
-        if opts.compact {
-            print_compact(&results, opts.run_opts);
-        } else {
-            let mut printer = Printer::new(use_color, opts.json);
-            if results.is_empty() && !opts.count && !opts.files_with_matches {
-                printer.print_no_matches(pattern);
-            }
-            for file_matches in &results {
-                printer.print_file_matches(file_matches, opts.count, opts.files_with_matches);
-            }
-        }
+        )
+    };
+
+    if opts.no_index {
+        let found = print_search_results(opts, &root, pattern, search_live()?, None);
         tracking::log_usage(search_command_label(opts));
-        return Ok(!results.is_empty());
+        return Ok(found);
     }
 
     let reader = match IndexReader::open(&ig) {
         Ok(reader) => reader,
         Err(error) => {
-            let mut results = search::fallback::search_brute_force(
-                &root,
-                pattern,
-                opts.ignore_case,
-                &config,
-                opts.file_type,
-                opts.glob,
-                &path_filters,
-                max_size,
-                use_excludes,
-            )?;
-            if let Some(n) = opts.top {
-                search::rank::rank_top(&mut results, &root, n);
-            }
-            if opts.compact {
-                print_compact(&results, opts.run_opts);
-            } else {
-                let mut printer = Printer::new(use_color, opts.json);
-                if results.is_empty() && !opts.count && !opts.files_with_matches {
-                    printer.print_no_matches(pattern);
-                }
-                for file_matches in &results {
-                    printer.print_file_matches(file_matches, opts.count, opts.files_with_matches);
-                }
-            }
+            let found = print_search_results(opts, &root, pattern, search_live()?, None);
 
             // An active publisher will commit the replacement. Schedule repair
             // after printing live results when an incomplete index has no writer.
@@ -1459,11 +1464,11 @@ fn do_search(opts: &SearchOpts) -> Result<bool> {
             }
 
             tracking::log_usage(search_command_label(opts));
-            return Ok(!results.is_empty());
+            return Ok(found);
         }
     };
 
-    let (mut results, search_stats) = indexed::search_indexed(
+    let (results, search_stats) = indexed::search_indexed(
         &root,
         &reader,
         pattern,
@@ -1471,34 +1476,64 @@ fn do_search(opts: &SearchOpts) -> Result<bool> {
         &config,
         opts.file_type,
         opts.glob,
-        &path_filters,
+        &search_paths,
         max_size,
         use_excludes,
     )?;
 
-    if let Some(n) = opts.top {
-        search::rank::rank_top(&mut results, &root, n);
-    }
+    let found = print_search_results(opts, &root, pattern, results, Some(&search_stats));
+    tracking::log_usage(search_command_label(opts));
+    Ok(found)
+}
 
+fn print_search_results(
+    opts: &SearchOpts,
+    root: &Path,
+    pattern: &str,
+    mut results: Vec<search::matcher::FileMatches>,
+    search_stats: Option<&indexed::SearchStats>,
+) -> bool {
+    let code_rank = match (opts.code_rank, opts.top) {
+        (true, Some(n)) => Some(search::code_rank::rank_code(
+            &mut results,
+            root,
+            n,
+            opts.max_file_size.unwrap_or(DEFAULT_MAX_FILE_SIZE),
+        )),
+        (false, Some(n)) => {
+            search::rank::rank_top(&mut results, root, n);
+            None
+        }
+        (_, None) => None,
+    };
+    let color = util::use_color(opts.json);
+    let mut printer = if code_rank.is_some() {
+        Printer::new_code_rank(color, opts.json)
+    } else {
+        Printer::new(color, opts.json)
+    };
     if opts.compact {
         print_compact(&results, opts.run_opts);
     } else {
-        let mut printer = Printer::new(use_color, opts.json);
         if results.is_empty() && !opts.count && !opts.files_with_matches {
             printer.print_no_matches(pattern);
         }
         for file_matches in &results {
-            printer.print_file_matches(file_matches, opts.count, opts.files_with_matches);
+            let definitions = code_rank
+                .as_ref()
+                .and_then(|rank| rank.definitions.get(&file_matches.path));
+            printer.print_file_matches(
+                file_matches,
+                opts.count,
+                opts.files_with_matches,
+                definitions,
+            );
         }
     }
-    if opts.stats {
-        let mut printer = Printer::new(use_color, opts.json);
-        printer.print_stats(&search_stats);
+    if opts.stats && (search_stats.is_some() || code_rank.is_some()) {
+        printer.print_stats(search_stats, code_rank.as_ref().map(|rank| &rank.stats));
     }
-
-    tracking::log_usage(search_command_label(opts));
-
-    Ok(!results.is_empty())
+    !results.is_empty()
 }
 
 /// Compact output for --compact mode: header + truncated matches per file.
@@ -1712,50 +1747,6 @@ fn resolve_root(path: Option<&str>) -> PathBuf {
         None => std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
     };
     find_root(&base)
-}
-
-/// Resolve multiple paths into (project_root, path_filters).
-/// Each filter is a relative path (file or directory prefix) under the root.
-/// Empty input means no filtering (search everything).
-fn resolve_root_and_filters(paths: &[String]) -> (PathBuf, Vec<String>) {
-    if paths.is_empty() {
-        return (
-            find_root(&std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))),
-            Vec::new(),
-        );
-    }
-
-    // Single path: use it to find the root (backward compat)
-    // Multiple paths: use cwd to find the root, all paths are relative filters
-    let root = if paths.len() == 1 {
-        find_root(&PathBuf::from(&paths[0]))
-    } else {
-        find_root(&std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")))
-    };
-
-    let root_abs = root.canonicalize().unwrap_or_else(|_| root.clone());
-    let mut filters = Vec::new();
-
-    for p in paths {
-        let base = PathBuf::from(p);
-        if let Ok(abs) = base.canonicalize()
-            && let Ok(rel) = abs.strip_prefix(&root_abs)
-        {
-            let mut rel_str = rel.to_string_lossy().to_string();
-            // Path equals root → no filter at all (don't push "" or "/",
-            // both of which would either match nothing or be ambiguous).
-            if rel_str.is_empty() {
-                continue;
-            }
-            // For directories, ensure trailing slash so starts_with works as prefix
-            if base.is_dir() && !rel_str.ends_with('/') {
-                rel_str.push('/');
-            }
-            filters.push(rel_str);
-        }
-    }
-
-    (root, filters)
 }
 
 fn dir_size(path: &std::path::Path) -> u64 {

@@ -88,6 +88,10 @@ pub struct Cli {
     #[arg(long, global = true, value_name = "N")]
     pub top: Option<usize>,
 
+    /// Promote verified Tree-sitter definitions with -F and --top
+    #[arg(long, global = true, value_enum)]
+    pub rank: Option<SearchRank>,
+
     /// Ultra-compact output mode — one-liner per item, no snippets,
     /// aggressive truncation. Token-optimised for AI agents that need
     /// the minimum signal possible.
@@ -110,6 +114,11 @@ pub struct Cli {
     /// Requires a fresh index (`ig index`).
     #[arg(long, global = true)]
     pub semantic: bool,
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+pub enum SearchRank {
+    Code,
 }
 
 #[derive(Subcommand)]

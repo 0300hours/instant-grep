@@ -5,7 +5,10 @@ use serde_json::json;
 #[path = "support/syntax.rs"]
 mod syntax;
 
-use syntax::{header_line, ig_syntax_with_local_state as ig, names_and_kinds, package_project};
+use syntax::{
+    command, header_line, ig_syntax_with_local_state as ig, json_lines, json_value,
+    names_and_kinds, package_project,
+};
 
 #[test]
 fn javascript_symbols_keep_export_and_decorator_extents() {
@@ -137,6 +140,161 @@ fn jsx_components_keep_their_binding_and_skip_render_bodies() {
     assert_eq!(context[0]["start"], 2);
     assert_eq!(context[0]["end"], 6);
     assert_eq!(context[0]["lines"][2]["text"], "    <h1>{title}</h1>");
+}
+
+#[test]
+fn jsx_class_attribute_recovers_the_class_and_method_with_original_source() {
+    let root = package_project();
+    let source = concat!(
+        "exports.prepare = () => true;\n",
+        "export default class ProfilerDemo {\n",
+        "  render() {\n",
+        "    return <div class=\"foo\">Profiler</div>;\n",
+        "  }\n",
+        "}\n",
+        "const Panel = class {\n",
+        "  render() { return <section class=\"panel\"><span class = \"label\" /></section>; }\n",
+        "};\n",
+        "const Badge = () => <span class=\"tag\" />;\n",
+    );
+    fs::write(root.path().join("profiler.jsx"), source).unwrap();
+
+    let symbols = ig(root.path(), &["symbols", "profiler.jsx"]);
+    assert_eq!(
+        names_and_kinds(&symbols),
+        [
+            ("prepare", "function"),
+            ("ProfilerDemo", "class"),
+            ("render", "method"),
+            ("Panel", "class"),
+            ("render", "method"),
+            ("Badge", "function")
+        ]
+    );
+    assert_eq!(
+        symbols[1]["definition_range"],
+        json!({"start_line": 2, "end_line": 6})
+    );
+    assert_eq!(symbols[3]["symbol"], "const Panel = class {");
+    assert_eq!(
+        symbols[3]["definition_range"],
+        json!({"start_line": 7, "end_line": 9})
+    );
+    assert_eq!(
+        symbols[4]["name_range"],
+        json!({"line": 8, "start_byte_column": 3, "end_byte_column": 9})
+    );
+    assert_eq!(symbols[5]["symbol"], "const Badge = () =>");
+    let headers = ig(root.path(), &["read", "profiler.jsx", "-s"]);
+    assert_eq!(header_line(&headers, 3), Some("  render() {"));
+    assert_eq!(header_line(&headers, 4), None);
+    assert_eq!(header_line(&headers, 8), Some("  render() {"));
+    assert_eq!(header_line(&headers, 10), Some("const Badge = () =>"));
+
+    let context = ig(root.path(), &["context", "profiler.jsx", "4"]);
+    assert_eq!(context[0]["start"], 3);
+    assert_eq!(context[0]["end"], 5);
+    assert_eq!(
+        context[0]["lines"][1]["text"],
+        "    return <div class=\"foo\">Profiler</div>;"
+    );
+}
+
+#[test]
+fn jsx_class_recovery_retains_complete_declarations_in_a_broken_file() {
+    let project = package_project();
+    let root = project.path();
+    let source = concat!(
+        "export function PartialView() {\n",
+        "  return <div class=\"valid\" />;\n",
+        "}\n",
+        "module . exports.renderPanel = () => <section class=\"export\" />;\n",
+        "mock.exports.ignored = () => <div class=\"mock\" />;\n",
+        "function scope(exports) {\n",
+        "  exports.inner = () => <div class=\"nested\" />;\n",
+        "}\n",
+        "function BrokenView() {\n",
+        "  const missing = ;\n",
+        "  return <div class=\"valid\" />;\n",
+        "}\n",
+        "function BrokenAttribute() { return <div class= />; }\n",
+        "function TypedLookalike(input: string) {\n",
+        "  return <div data-class=\"example\" title=\"class\" />;\n",
+        "}\n",
+        "const unfinished =\n",
+    );
+    fs::write(root.join("mixed.jsx"), source).unwrap();
+    for i in 0..4 {
+        fs::write(root.join(format!("unrelated-{i}.txt")), "unrelated text\n").unwrap();
+    }
+
+    let cold_symbols = ig(root, &["symbols", "mixed.jsx"]);
+    assert_eq!(
+        names_and_kinds(&cold_symbols),
+        [
+            ("PartialView", "function"),
+            ("renderPanel", "function"),
+            ("scope", "function"),
+        ]
+    );
+    assert_eq!(
+        cold_symbols[0]["definition_range"],
+        json!({"start_line": 1, "end_line": 3})
+    );
+    assert_eq!(
+        cold_symbols[1]["symbol"],
+        "module . exports.renderPanel = () =>"
+    );
+    assert_eq!(
+        cold_symbols[1]["definition_range"],
+        json!({"start_line": 4, "end_line": 4})
+    );
+
+    let search = |name, flags: &[&str]| {
+        json_lines(
+            command(root, ".ig")
+                .env("IG_LOCAL_INDEX", "0")
+                .args([
+                    "search", "-F", "-w", "--top", "1", "--rank", "code", "--stats", "--json",
+                ])
+                .args(flags)
+                .args([name, "."]),
+        )
+    };
+    let mut cold = search("PartialView", &["--no-index"]);
+    let cold_stats = cold.pop().unwrap();
+    let cold_rank = &cold_stats["_stats"]["code_rank"];
+    let budget_exhausted = cold_rank["budget_exhausted"].as_bool().unwrap();
+    assert_eq!(cold_rank["cache_hits"], 0);
+    assert!(budget_exhausted || cold_rank["files_parsed"] == 1);
+
+    let warmed = json_value(command(root, ".ig").env("IG_LOCAL_INDEX", "0").args([
+        "watch",
+        ".",
+        "--once",
+        "--syntax-cache",
+        "--json",
+    ]));
+    assert_eq!(warmed["syntax"]["updated"], 1);
+    assert_eq!(ig(root, &["symbols", "mixed.jsx"]), cold_symbols);
+
+    let mut warm = search("PartialView", &[]);
+    let warm_stats = warm.pop().unwrap();
+    assert_eq!(warm_stats["_stats"]["used_index"], true);
+    assert_eq!(warm_stats["_stats"]["code_rank"]["cache_hits"], 1);
+    assert_eq!(warm_stats["_stats"]["code_rank"]["files_parsed"], 0);
+    assert_eq!(
+        warm[0]["definitions"][0]["definition_range"],
+        cold_symbols[0]["definition_range"]
+    );
+    if !budget_exhausted {
+        assert_eq!(cold, warm);
+    }
+    assert!(search("BrokenView", &[])[0].get("definitions").is_none());
+    assert_eq!(
+        search("renderPanel", &[])[0]["definitions"][0]["name"],
+        "renderPanel"
+    );
 }
 
 #[test]

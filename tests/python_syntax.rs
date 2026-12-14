@@ -80,6 +80,38 @@ type Result[T] = list[T]
 }
 
 #[test]
+fn syntax_read_and_context_json_preserve_control_characters() {
+    let root = project();
+    let header = "def load(value=\"a\u{c}b\"):";
+    let comment = "    # note \u{c} and \u{1f}";
+    fs::write(
+        root.path().join("controls.py"),
+        format!("{header}\n{comment}\n    return value\n"),
+    )
+    .unwrap();
+
+    let headers = ig(root.path(), &["read", "controls.py", "-s"]);
+    assert_eq!(
+        headers,
+        [json!({"file": "controls.py", "line": 1, "text": header})]
+    );
+    let context = ig(root.path(), &["context", "controls.py", "3"]);
+    assert_eq!(
+        context,
+        [json!({
+            "file": "controls.py",
+            "start": 1,
+            "end": 3,
+            "lines": [
+                {"line": 1, "text": header},
+                {"line": 2, "text": comment},
+                {"line": 3, "text": "    return value"}
+            ]
+        })]
+    );
+}
+
+#[test]
 fn incomplete_python_and_unsupported_files_keep_useful_output() {
     let root = project();
     fs::write(
@@ -92,16 +124,42 @@ fn incomplete_python_and_unsupported_files_keep_useful_output() {
     assert_eq!(symbols[0]["name"], "complete");
 
     fs::write(
-        root.path().join("example.php"),
-        "<?php\nfunction example() {}\n",
+        root.path().join("Example.java"),
+        "// unsupported grammar\nclass Example {}\n",
     )
     .unwrap();
-    let symbols = ig(root.path(), &["symbols", "example.php"]);
+    let symbols = ig(root.path(), &["symbols", "Example.java"]);
     assert_eq!(
         symbols,
-        json_lines(command(root.path(), "").args(["symbols", "example.php", "--json"]))
+        json_lines(command(root.path(), "").args(["symbols", "Example.java", "--json"]))
     );
     assert!(symbols[0].get("definition_range").is_none());
+    for args in [
+        ["read", "Example.java", "-s"],
+        ["context", "Example.java", "2"],
+    ] {
+        let legacy = json_lines(command(root.path(), "").args(args).arg("--json"));
+        assert!(!legacy.is_empty());
+        assert_eq!(ig(root.path(), &args), legacy);
+    }
+}
+
+#[test]
+fn successful_parse_without_declarations_does_not_use_legacy_symbols() {
+    let root = project();
+    fs::write(
+        root.path().join("literals.py"),
+        "from os import path\n\ntext = \"\"\"\ndef decoy(): pass\n\"\"\"\n",
+    )
+    .unwrap();
+
+    let legacy = json_lines(command(root.path(), "").args(["symbols", "literals.py", "--json"]));
+    assert_eq!(legacy[0]["symbol"], "def decoy(): pass");
+    assert!(ig(root.path(), &["symbols", "literals.py"]).is_empty());
+    assert_eq!(
+        numbered_lines(&ig(root.path(), &["read", "literals.py", "-s"])),
+        [(1, "from os import path")]
+    );
 }
 
 #[test]

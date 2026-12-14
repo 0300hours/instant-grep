@@ -50,6 +50,7 @@ pub(super) fn declaration(
 
     Some(Declaration {
         kind: kind.to_owned(),
+        role: None,
         name: name.byte_range(),
         extent: start..node.end_byte(),
         header: start..end,
