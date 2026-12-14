@@ -638,6 +638,9 @@ pub enum Commands {
     /// subcommand, `ig version` would silently search for the word "version".
     Version,
 
+    /// Print the bundled third-party license notices
+    Licenses,
+
     // ---- PR #4 — per-tool Rust parsers (test runners) ----
     /// Run vitest with a compact JSON-parsed summary
     Vitest {

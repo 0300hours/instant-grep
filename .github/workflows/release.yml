@@ -160,19 +160,25 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.verify.outputs.commit }}
+          persist-credentials: false
+
       - name: Download all artifacts
         uses: actions/download-artifact@v4
         with:
           path: artifacts/
 
-      - name: Prepare binaries + checksums
+      - name: Prepare binaries, notices, and checksums
         run: |
           mkdir -p release/
           for dir in artifacts/ig-*; do
             cp "$dir"/* release/
           done
+          cp THIRD_PARTY_NOTICES release/
           chmod +x release/ig-*
-          cd release && sha256sum -- ig-* > checksums.txt
+          cd release && sha256sum -- ig-* THIRD_PARTY_NOTICES > checksums.txt
           echo "=== Checksums ==="
           cat checksums.txt
 
@@ -210,4 +216,5 @@ jobs:
             release/ig-linux-aarch64
             release/ig-macos-x86_64
             release/ig-macos-aarch64
+            release/THIRD_PARTY_NOTICES
             release/checksums.txt

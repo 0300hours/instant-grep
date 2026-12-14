@@ -93,6 +93,14 @@ use walk::DEFAULT_MAX_FILE_SIZE;
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
+    if matches!(cli.command, Some(Commands::Licenses)) {
+        use std::io::Write;
+        return std::io::stdout()
+            .lock()
+            .write_all(include_bytes!("../THIRD_PARTY_NOTICES"))
+            .context("write third-party notices");
+    }
+
     let run_opts = RunOptions::from_cli(&cli);
 
     // Ensure the v1.19.0+ cache layout exists; migrates any pre-v1.19 hash
@@ -924,6 +932,8 @@ fn main() -> Result<()> {
         Some(Commands::Version) => {
             println!("ig {}", env!("CARGO_PKG_VERSION"));
         }
+
+        Some(Commands::Licenses) => unreachable!("licenses handled before initialization"),
 
         // ---- PR #4 per-tool parsers ----
         Some(Commands::Vitest { args }) => {

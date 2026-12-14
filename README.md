@@ -1240,7 +1240,9 @@ No. `ig "pattern" path` is identical to `rg "pattern" path`. The only thing you 
 - [Cursor — Fast regex search](https://cursor.com/blog/fast-regex-search) — the inspiration
 - [GitHub — The technology behind code search](https://github.blog/engineering/architecture-optimization/the-technology-behind-githubs-new-code-search/)
 - [BurntSushi](https://github.com/BurntSushi) — `regex-syntax`, `ignore`, `memchr`
+- Syntax-aware navigation and code ranking use Tree-sitter and its language grammars. [Tree-sitter project](https://tree-sitter.github.io/tree-sitter/)
 
 ## License
 
-MIT
+[MIT](LICENSE). Run `ig licenses` to print the bundled Tree-sitter notices,
+also available in [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).

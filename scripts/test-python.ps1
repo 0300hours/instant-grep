@@ -7,7 +7,7 @@ $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 
 $setup = @'
 set -eu
-cp -R /workspace/Cargo.toml /workspace/Cargo.lock /workspace/build.rs /workspace/README.md /workspace/src /workspace/tests /workspace/filters /workspace/hooks .
+cp -R /workspace/Cargo.toml /workspace/Cargo.lock /workspace/build.rs /workspace/README.md /workspace/THIRD_PARTY_NOTICES /workspace/src /workspace/tests /workspace/filters /workspace/hooks .
 '@
 
 $tests = if ($Full) {

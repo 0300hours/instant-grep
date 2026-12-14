@@ -2,6 +2,7 @@
 set -euo pipefail
 
 binary="$(cd -- "$(dirname "$1")" && pwd)/$(basename "$1")"
+notices="$(cd -- "$(dirname "$0")/.." && pwd)/THIRD_PARTY_NOTICES"
 scratch=$(mktemp -d)
 trap 'rm -rf -- "$scratch"' EXIT
 
@@ -10,6 +11,8 @@ export IG_LOCAL_INDEX=0 IG_SEMANTIC=0 IG_TELEMETRY_DISABLED=1
 
 mkdir -p "$scratch/project/src"
 cd "$scratch/project"
+"$binary" licenses > "$scratch/notices"
+cmp "$notices" "$scratch/notices"
 printf '{}\n' > package.json
 printf 'def smokeName(): pass\nsmokeName()\n' > src/smoke.py
 printf 'fn smokeName() {}\nfn caller() { smokeName(); }\n' > src/smoke.rs
